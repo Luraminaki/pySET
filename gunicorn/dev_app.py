@@ -6,8 +6,8 @@ loglevel = "debug"
 accesslog = errorlog = "-"
 capture_output = False
 
-wsgi_app = "server_app:create_app('config.json', scheme='http://', subdomain='localhost')"
-bind = "localhost:5000"
+wsgi_app = "server_app:create_app('../config.json', scheme='http://', subdomain='0.0.0.0')"
+bind = "0.0.0.0:10000"
 
 chdir = "./flask/"
 
