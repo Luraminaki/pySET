@@ -34,8 +34,11 @@ jobs:
       - name: Ruff format check
         run: ruff format --check .
 
-      - name: mypy
-        run: mypy .
+      - name: basedpyright
+        run: basedpyright
+
+      - name: pylint
+        run: pylint pyset tests gunicorn
 
       - name: pytest
         run: pytest -v

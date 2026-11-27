@@ -23,56 +23,63 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = [
-    "ruff",
-    "mypy",
-    "pytest",
-]
+dev = ["ruff>=0.8", "basedpyright>=1.40", "pytest>=8.0", "pylint>=3.3", "radon>=6", "vulture>=2.14"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["pyset"]
 
 [tool.ruff]
 target-version = "py312"
-line-length = 120
+line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "W", "F", "I", "UP", "B", "SIM", "N", "C4", "RET", "D"]
-ignore = [
-    "D203", # incompatible with D211 (no-blank-line-before-class)
-    "D213", # incompatible with D212 (multi-line-summary-first-line)
+select = [
+    "E", "F", "W", "I", "UP", "B", "PL", "N", "SIM", "RUF", "D", "PERF", "C4", "RET",
+    "TC",       # type-only imports under `if TYPE_CHECKING:`
 ]
+
+[tool.ruff.lint.flake8-type-checking]
+quote-annotations = true
+strict = true
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
-[tool.ruff.format]
-quote-style = "single"
-
 [tool.ruff.lint.per-file-ignores]
-"**/__init__.py" = ["D104"] # empty package marker, no docstring needed
-"pyset/modules/game/set.py" = ["T201"] # demo main() uses print() on purpose
-"pyset/modules/game/game.py" = ["T201"] # demo main() uses print() on purpose
-"tests/**" = ["D"] # test names are self-documenting
+# Expected values in assertions are literals by nature.
+"tests/*" = ["PLR2004"]
+
+[tool.basedpyright]
+include = ["pyset", "tests", "gunicorn"]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.12"
+typeCheckingMode = "recommended"
+# Library typing gaps, not project code (same choice as pyBones).
+reportAny = "none"
+reportExplicitAny = "none"
+reportMissingTypeArgument = "none"
+reportUnknownArgumentType = "none"
+reportUnknownMemberType = "none"
+reportUnknownParameterType = "none"
+reportUnknownVariableType = "none"
+# Same family, from test lambdas given to `monkeypatch.setattr` (typed `Any`).
+reportUnknownLambdaType = "none"
+
+[tool.pylint.format]
+max-line-length = 100
+
+[tool.pylint.similarities]
+min-similarity-lines = 8
+
+[tool.pylint."messages control"]
+disable = [
+    # Flags dataclasses and test fakes: data holders by design.
+    "too-few-public-methods",
+    # `assert x == []` makes pytest print the unexpected items; `assert not x` doesn't.
+    "use-implicit-booleaness-not-comparison",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-
-[tool.mypy]
-python_version = "3.12"
-plugins = ["pydantic.mypy"]
-mypy_path = "."
-explicit_package_bases = true
-warn_return_any = true
-warn_unused_ignores = true
-disallow_untyped_defs = true
-no_implicit_optional = true
-
-[[tool.mypy.overrides]]
-module = ["flask_classful.*"]
-ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-module = ["tests.*"]
-disallow_untyped_defs = false

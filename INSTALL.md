@@ -126,13 +126,17 @@ pip install -U -e ".[dev]"
 ```
 
 This pulls in [Ruff](https://docs.astral.sh/ruff/) (linter + formatter + import sorting),
-[mypy](https://mypy-lang.org/) (static type checking) and [pytest](https://docs.pytest.org/) (test
-suite, in `tests/`), which can then be run from the repo root:
+[basedpyright](https://docs.basedpyright.com/) (static type checking),
+[pylint](https://pylint.readthedocs.io/), [radon](https://radon.readthedocs.io/) (complexity),
+[vulture](https://github.com/jendrikseipp/vulture) (dead code) and
+[pytest](https://docs.pytest.org/) (test suite, in `tests/`), which can then be run from the repo
+root:
 
 ```sh
 ruff check .
 ruff format .
-mypy .
+basedpyright
+pylint pyset tests gunicorn
 pytest
 ```
 
