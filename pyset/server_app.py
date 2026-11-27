@@ -23,7 +23,10 @@ logger = logging.getLogger()
 
 
 def create_app(
-    config: str = 'config.json', scheme: str = 'https://', subdomain: str = 'localhost', dist_path: str | None = None
+    config: str = "config.json",
+    scheme: str = "https://",
+    subdomain: str = "localhost",
+    dist_path: str | None = None,
 ) -> Flask:
     """Builds and configures the Flask application.
 
@@ -42,25 +45,27 @@ def create_app(
         Flask: The configured Flask application.
     """
     conf_file = Path(config).expanduser()
-    with conf_file.open('r', encoding='utf-8') as f:
+    with conf_file.open("r", encoding="utf-8") as f:
         conf = AppConfig.model_validate(json.load(f))
 
     configure_launcher_logging(logger, log_file_stem=conf.service_id)
     logger.setLevel(conf.logging_level)
 
     resolved_dist_path = (
-        Path(dist_path).expanduser() if dist_path else Path(__file__).absolute().parent.parent / 'flask' / 'dist'
+        Path(dist_path).expanduser()
+        if dist_path
+        else Path(__file__).absolute().parent.parent / "flask" / "dist"
     )
     if not resolved_dist_path.exists():
         raise Exception(
-            f'WebApp generation failed or was not initiated -- Sources not found: {resolved_dist_path.as_posix()}'
+            f"WebApp generation failed or was not initiated -- Sources not found: {resolved_dist_path.as_posix()}"
         )
 
     app = Flask(
         __name__,
         static_folder=resolved_dist_path.as_posix(),
         template_folder=resolved_dist_path.as_posix(),
-        static_url_path='/',
+        static_url_path="/",
     )
     app.secret_key = os.urandom(32).hex()
     app.register_error_handler(404, TemplateView.not_found)
@@ -69,16 +74,18 @@ def create_app(
 
     TemplateView.register(app)
     AppView.api_class = ViewModel(conf, scheme, subdomain)
-    AppView.register(app, route_prefix='/api/app')
+    AppView.register(app, route_prefix="/api/app")
 
     return app
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     # Parse arguments
     parser = argparse.ArgumentParser()
-    _ = parser.add_argument('-c', '--configuration', help='Configuration file location', required=True)
+    _ = parser.add_argument(
+        "-c", "--configuration", help="Configuration file location", required=True
+    )
     args = parser.parse_args()
 
-    APP = create_app(args.configuration, scheme='http://', subdomain='0.0.0.0')
-    APP.run(host='0.0.0.0', port=10000, threaded=True)
+    APP = create_app(args.configuration, scheme="http://", subdomain="0.0.0.0")
+    APP.run(host="0.0.0.0", port=10000, threaded=True)

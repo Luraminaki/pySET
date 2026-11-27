@@ -62,7 +62,9 @@ def test_fold_cards_if_possible_rejects_invalid_set():
     displayed = grid.get_displayed_cards()
     valid_sets = {tuple(sorted(s)) for s in grid.get_unique_sets_on_grid()}
 
-    invalid_candidate = next(combo for combo in combinations(displayed, 3) if tuple(sorted(combo)) not in valid_sets)
+    invalid_candidate = next(
+        combo for combo in combinations(displayed, 3) if tuple(sorted(combo)) not in valid_sets
+    )
 
     assert grid.fold_cards_if_possible(list(invalid_candidate)) is False
     assert set(grid.get_displayed_cards()) == set(displayed)

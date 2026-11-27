@@ -28,9 +28,9 @@ logger = logging.getLogger(__name__)
 class AppView(FlaskView):
     """Flask-Classful view exposing every ``@export``-decorated method of ``api_class``."""
 
-    route_base = ''
-    route_prefix = ''
-    default_methods = ['POST', 'GET', 'PUT', 'DELETE']
+    route_base = ""
+    route_prefix = ""
+    default_methods = ["POST", "GET", "PUT", "DELETE"]
     # Holds the single ViewModelApp instance set by server_app.create_app(); typed loosely to
     # avoid a circular import with view_model_app.py, which itself imports from this module.
     api_class: typing.ClassVar[typing.Any] = None
@@ -39,18 +39,18 @@ class AppView(FlaskView):
 class TemplateView(FlaskView):
     """Flask-Classful view serving the frontend's static templates."""
 
-    route_base = ''
-    route_prefix = ''
-    default_methods = ['GET']
+    route_base = ""
+    route_prefix = ""
+    default_methods = ["GET"]
 
-    @route('/')
+    @route("/")
     def index(self) -> str:
         """Serves the frontend's entry point.
 
         Returns:
             str: Rendered ``index.html``.
         """
-        return render_template('index.html')
+        return render_template("index.html")
 
     def not_found(self) -> str:
         """Serves the 404 page.
@@ -58,10 +58,12 @@ class TemplateView(FlaskView):
         Returns:
             str: Rendered ``404.html``.
         """
-        return render_template('404.html')
+        return render_template("404.html")
 
 
-def export(func: typing.Callable[..., typing.Any], req: str = '') -> typing.Callable[..., typing.Any]:
+def export(
+    func: typing.Callable[..., typing.Any], req: str = ""
+) -> typing.Callable[..., typing.Any]:
     """Exposes a method from the ``AppView.api_class`` class to the client.
 
     https://stackoverflow.com/questions/33134609
@@ -108,22 +110,26 @@ def export(func: typing.Callable[..., typing.Any], req: str = '') -> typing.Call
             """
             if request.args:
                 logger.warning(
-                    '%s -- Reached with URL params %s -- (Not supported)', request.endpoint, dict(request.args)
+                    "%s -- Reached with URL params %s -- (Not supported)",
+                    request.endpoint,
+                    dict(request.args),
                 )
 
             func_resp: typing.Any
             try:
                 func_resp = request_strategy(func, req)
             except Exception:
-                logger.exception('%s -- Request handling failed', request.endpoint)
-                func_resp = ApiResponse(status='ERROR', error=ApiError.INTERNAL_ERROR)
+                logger.exception("%s -- Request handling failed", request.endpoint)
+                func_resp = ApiResponse(status="ERROR", error=ApiError.INTERNAL_ERROR)
 
             if isinstance(func_resp, (str, Response)):
                 return func_resp
             if isinstance(func_resp, BaseModel):
-                return Response(func_resp.model_dump_json(by_alias=True), mimetype='application/json')
+                return Response(
+                    func_resp.model_dump_json(by_alias=True), mimetype="application/json"
+                )
             if isinstance(func_resp, (dict, list)):
-                return Response(json.dumps(func_resp), mimetype='application/json')
+                return Response(json.dumps(func_resp), mimetype="application/json")
             raise TypeError
             # END WRAPPER
 
@@ -136,7 +142,7 @@ def export(func: typing.Callable[..., typing.Any], req: str = '') -> typing.Call
 
 def request_strategy(
     func: typing.Callable[..., typing.Any],
-    req: bytes | str | ImmutableMultiDict[str, str] | ImmutableMultiDict[str, FileStorage] = '',
+    req: bytes | str | ImmutableMultiDict[str, str] | ImmutableMultiDict[str, FileStorage] = "",
 ) -> typing.Any:
     """Calls the ``AppView.api_class`` method with whichever payload the current request carries.
 
@@ -148,11 +154,11 @@ def request_strategy(
     Returns:
         typing.Any: Result of the ``AppView.api_class`` method (``func``).
     """
-    if req == 'form' or request.form:
+    if req == "form" or request.form:
         return func(AppView.api_class, json.dumps(request.form))
-    if req == 'data' or request.data:
+    if req == "data" or request.data:
         return func(AppView.api_class, request.data)
-    if req == 'files' or request.files:
+    if req == "files" or request.files:
         return func(AppView.api_class, request.files)
 
     return func(AppView.api_class)

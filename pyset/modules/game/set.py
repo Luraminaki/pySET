@@ -18,7 +18,9 @@ from pyset.modules.misc.helpers import int2base, most_frequent_flavor
 class Grid:
     """The playground: card deck, current display and the valid sets that can be made from it."""
 
-    def __init__(self, features: list[type[enum.Enum]] | None = None, find_all_unique_sets: bool = False):
+    def __init__(
+        self, features: list[type[enum.Enum]] | None = None, find_all_unique_sets: bool = False
+    ):
         """Initializes a Grid.
 
         Args:
@@ -41,10 +43,12 @@ class Grid:
         self._rows = len(self._features[0])  # 3
         self._cols = len(self._features)  # 4
         self._standard_nb_cards_on_grid = self._rows * self._cols  # 12
-        self._twist = int('1' * self._cols)  # Constant added to every flavor-to-int conversion
+        self._twist = int("1" * self._cols)  # Constant added to every flavor-to-int conversion
         self._cards_on_grid: list[int] = []  # Default Game is played on a 4 x 3 grid
 
-        self._shuffled_cards_id_in_deck: list[int] = []  # Deck of random integers (default range 0~80, 81 values)
+        self._shuffled_cards_id_in_deck: list[
+            int
+        ] = []  # Deck of random integers (default range 0~80, 81 values)
         self._full_deck: list[int] = []  # Default deck has a total of 81 cards
 
         self._unique_sets: list[list[int]] = []  # Default game has a total of 1080 unique sets
@@ -63,14 +67,19 @@ class Grid:
         Returns:
             bool: True if valid, False if not.
         """
-        if self._features and 2 <= len(self._features[0]) <= 9 and len(self._features) == len(self._features[0]) + 1:
+        if (
+            self._features
+            and 2 <= len(self._features[0]) <= 9
+            and len(self._features) == len(self._features[0]) + 1
+        ):
             return all(len(self._features[0]) == len(feature) for feature in self._features)
         return False
 
     def _init_all_cards(self) -> None:
         """Creates the cards of the deck."""
         self._full_deck = sorted(
-            self._get_int_from_flavors(int2base(pos, self._rows)) for pos in range(self._rows**self._cols)
+            self._get_int_from_flavors(int2base(pos, self._rows))
+            for pos in range(self._rows**self._cols)
         )
 
     def init_grid(self, find_all_unique_sets: bool = False) -> None:
@@ -87,7 +96,8 @@ class Grid:
 
         # Create the grid
         self._cards_on_grid = [
-            self._full_deck[card_id] for card_id in self._shuffled_cards_id_in_deck[: self._standard_nb_cards_on_grid]
+            self._full_deck[card_id]
+            for card_id in self._shuffled_cards_id_in_deck[: self._standard_nb_cards_on_grid]
         ]
         del self._shuffled_cards_id_in_deck[: self._standard_nb_cards_on_grid]
 
@@ -140,7 +150,9 @@ class Grid:
             grouped_flavors.append([*str(card)])
 
         # Equivalent to np.transpose(grouped_flavors)
-        grouped_flavors = [[row[i] for row in grouped_flavors] for i in range(len(grouped_flavors[0]))]
+        grouped_flavors = [
+            [row[i] for row in grouped_flavors] for i in range(len(grouped_flavors[0]))
+        ]
         for flavor in grouped_flavors:
             flavor_count = list(flavor).count(most_frequent_flavor(list(flavor)))
             any_sub_valid = any_sub_valid or flavor_count not in (1, self._rows)
@@ -267,7 +279,8 @@ class Grid:
         """
         if self._shuffled_cards_id_in_deck:
             self._cards_on_grid = self._cards_on_grid + [
-                self._full_deck[card_id] for card_id in self._shuffled_cards_id_in_deck[: self._rows]
+                self._full_deck[card_id]
+                for card_id in self._shuffled_cards_id_in_deck[: self._rows]
             ]
             del self._shuffled_cards_id_in_deck[: self._rows]
             return True
@@ -305,7 +318,7 @@ class Grid:
         Returns:
             str: One row per line, e.g. ``"[1121, 2212, 3333]"``.
         """
-        return '\n'.join(str(line) for line in self.arrange_cards_to_grid())
+        return "\n".join(str(line) for line in self.arrange_cards_to_grid())
 
 
 def main(full_init_start: bool = False) -> None:
@@ -326,21 +339,21 @@ def main(full_init_start: bool = False) -> None:
     tac = time.time() - tic
 
     # Let's give a rough feeling of how the playground looks
-    print(f'Grid initialised in {tac} seconds')
-    print(f'Found {set_grid.get_size_all_time_unique_sets()} possible sets in the whole deck')
-    print(f'Grid Layout:\n{set_grid.grid_as_str()}\n')
+    print(f"Grid initialised in {tac} seconds")
+    print(f"Found {set_grid.get_size_all_time_unique_sets()} possible sets in the whole deck")
+    print(f"Grid Layout:\n{set_grid.grid_as_str()}\n")
 
     # This is the main loop. The game keeps going as long as there are cards to draw and sets that can be made
     while set_grid.get_number_cards_left_in_deck() != 0 or set_grid.has_unique_sets_on_grid():
-        print(f'Found {len(set_grid.get_unique_sets_on_grid())} possible set')
-        print(f'There are {set_grid.get_number_cards_left_in_deck()} cards left to draw')
+        print(f"Found {len(set_grid.get_unique_sets_on_grid())} possible set")
+        print(f"There are {set_grid.get_number_cards_left_in_deck()} cards left to draw")
 
         # Time to check if there is at least a set that can be made from the cards laid one the playground
         ret_fold = False
         if set_grid.has_unique_sets_on_grid():
             # Seems like there is at least one... Let's pick a random set (if there is more than one)
             pick = rand.choice(set_grid.get_unique_sets_on_grid())
-            print(f'SET! -- Picking the following cards: {pick}\n')
+            print(f"SET! -- Picking the following cards: {pick}\n")
 
             # Obviously, the algorithm won't cheat or make a mistake... But a player would
             ret_fold = set_grid.fold_cards_if_possible(pick)
@@ -357,7 +370,7 @@ def main(full_init_start: bool = False) -> None:
 
             else:
                 # Oh... Turns out it wasn't a valid set... It's okay, let's keep going then
-                print(f'The following pick : {pick} is not a valid set\n')
+                print(f"The following pick : {pick} is not a valid set\n")
 
         else:
             # Oh... Turns out there is no set that can be made from the cards laid on the playground...
@@ -367,15 +380,15 @@ def main(full_init_start: bool = False) -> None:
             # the cards laid on the playground
             set_grid.update_unique_sets_on_grid()
 
-        print('#######################################################')
+        print("#######################################################")
         # Let's give a rough feeling of how the playground looks
-        print(f'Grid Layout:\n{set_grid.grid_as_str()}\n')
+        print(f"Grid Layout:\n{set_grid.grid_as_str()}\n")
         # Also, let's not be too hasty, else it will end in a blink
         time.sleep(1)
 
     # And this is the end of the game... No card left in the pile, and no set to be made from the playground
-    print('The game has ended')
+    print("The game has ended")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

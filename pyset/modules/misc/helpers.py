@@ -41,7 +41,7 @@ def int2base(number: int, base: int, padding: int | None = None) -> str:
         digits.append(str(int(number % base)))
         number //= base
 
-    return ''.join(reversed(digits)).zfill(padding)
+    return "".join(reversed(digits)).zfill(padding)
 
 
 def most_frequent_flavor(flavors: list[str]) -> str:

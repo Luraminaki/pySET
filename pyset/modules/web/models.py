@@ -19,18 +19,18 @@ class ApiError(enum.StrEnum):
     (``TurnControl.vue``), so none of these values may change even if renamed on the Python side.
     """
 
-    PARAMS_ERROR = 'PARAMS_ERROR'
-    MAX_SESSIONS_REACHED = 'MAX_SESSIONS_REACHED'
-    INVALID_GAME_ID = 'INVALID_GAME_ID'
-    GAME_ID_ALREADY_EXISTS = 'GAME_ID_ALREADY_EXISTS'
-    GAME_ID_DOES_NOT_EXIST = 'GAME_ID_DOES_NOT_EXIST'
-    NOT_ALLOWED = 'NOT_ALLOWED'
-    INVALID_PLAYER_NAME = 'INVALID_PLAYER_NAME'
-    PLAYER_NOT_FOUND = 'PLAYER_NOT_FOUND'
-    SET_NOT_FOUND = 'SET_NOT_FOUND'
-    CARDS_NOT_FOUND = 'CARDS_NOT_FOUND'
-    INVALID_SECRET = 'INVALID_SECRET'
-    INTERNAL_ERROR = 'INTERNAL_ERROR'
+    PARAMS_ERROR = "PARAMS_ERROR"
+    MAX_SESSIONS_REACHED = "MAX_SESSIONS_REACHED"
+    INVALID_GAME_ID = "INVALID_GAME_ID"
+    GAME_ID_ALREADY_EXISTS = "GAME_ID_ALREADY_EXISTS"
+    GAME_ID_DOES_NOT_EXIST = "GAME_ID_DOES_NOT_EXIST"
+    NOT_ALLOWED = "NOT_ALLOWED"
+    INVALID_PLAYER_NAME = "INVALID_PLAYER_NAME"
+    PLAYER_NOT_FOUND = "PLAYER_NOT_FOUND"
+    SET_NOT_FOUND = "SET_NOT_FOUND"
+    CARDS_NOT_FOUND = "CARDS_NOT_FOUND"
+    INVALID_SECRET = "INVALID_SECRET"
+    INTERNAL_ERROR = "INTERNAL_ERROR"
 
 
 #
@@ -43,27 +43,27 @@ class BaseGameRequest(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
-    game_id: str = Field(default='', alias='gameID')
-    game_secret: str = Field(default='', alias='gameSecret')
+    game_id: str = Field(default="", alias="gameID")
+    game_secret: str = Field(default="", alias="gameSecret")
 
 
 class DeleteRunningGamesRequest(BaseModel):
     """Payload for the admin ``delete_running_games`` endpoint."""
 
-    secret: str = ''
+    secret: str = ""
 
 
 class AddPlayerRequest(BaseGameRequest):
     """Payload for ``add_player``."""
 
-    name: str = ''
-    color: str = '#000000'
+    name: str = ""
+    color: str = "#000000"
 
 
 class RemovePlayerRequest(BaseGameRequest):
     """Payload for ``remove_player``."""
 
-    name: str = ''
+    name: str = ""
 
 
 class SubmitSetRequest(BaseGameRequest):
@@ -71,8 +71,8 @@ class SubmitSetRequest(BaseGameRequest):
 
     model_config = ConfigDict(populate_by_name=True)
 
-    player_name: str = Field(default='', alias='playerName')
-    cards_set: list[int] = Field(default_factory=list, alias='set')
+    player_name: str = Field(default="", alias="playerName")
+    cards_set: list[int] = Field(default_factory=list, alias="set")
 
 
 class ApplyPenaltyRequest(BaseGameRequest):
@@ -80,7 +80,7 @@ class ApplyPenaltyRequest(BaseGameRequest):
 
     model_config = ConfigDict(populate_by_name=True)
 
-    player_name: str = Field(default='', alias='playerName')
+    player_name: str = Field(default="", alias="playerName")
 
 
 class ChangeGameStateRequest(BaseGameRequest):
@@ -88,7 +88,7 @@ class ChangeGameStateRequest(BaseGameRequest):
 
     model_config = ConfigDict(populate_by_name=True)
 
-    enable_pause: bool = Field(default=False, alias='enablePause')
+    enable_pause: bool = Field(default=False, alias="enablePause")
 
 
 class ResetGameRequest(BaseGameRequest):
@@ -106,13 +106,13 @@ class ApiResponse(BaseModel):
     """Common response envelope: every endpoint (except ``get_config``) returns at least this."""
 
     status: str
-    error: str = ''
+    error: str = ""
 
 
 class VersionResponse(ApiResponse):
     """Response for ``get_version``."""
 
-    version: str = ''
+    version: str = ""
 
 
 class RunningGameInfo(BaseModel):
@@ -132,7 +132,7 @@ class PlayersInfosResponse(ApiResponse):
     """Response for ``get_players_infos``, and the shape returned by add/remove player."""
 
     players_stats: list[PlayerStats] = []
-    game_state: str = ''
+    game_state: str = ""
 
 
 class SubmitSetResponse(ApiResponse):
@@ -140,14 +140,14 @@ class SubmitSetResponse(ApiResponse):
 
     is_valid: bool = False
     set: list[int] = []
-    player_name: str = ''
-    game_state: str = ''
+    player_name: str = ""
+    game_state: str = ""
 
 
 class ApplyPenaltyResponse(ApiResponse):
     """Response for ``apply_penalty``."""
 
-    game_state: str = ''
+    game_state: str = ""
 
 
 class GameGridResponse(ApiResponse):
@@ -155,20 +155,20 @@ class GameGridResponse(ApiResponse):
 
     grid: list[list[int]] = []
     draw_pile: int = 0
-    game_state: str = ''
+    game_state: str = ""
 
 
 class GameStateResponse(ApiResponse):
     """Response for ``get_game_state`` and ``reset_game``."""
 
-    game_state: str = ''
+    game_state: str = ""
 
 
 class HintsResponse(ApiResponse):
     """Response for ``get_hints``."""
 
     sets: list[list[int]] = []
-    game_state: str = ''
+    game_state: str = ""
 
 
 class StatusEnumResponse(RootModel[dict[str, str]]):
@@ -189,8 +189,8 @@ class SanityCheckSuccess[ReqT: BaseModel](BaseModel):
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    game_id: str = ''
-    game_secret: str = ''
+    game_id: str = ""
+    game_secret: str = ""
     request: ReqT
 
 

@@ -41,7 +41,7 @@ from pyset.modules.web.models import (
 )
 from pyset.session_store import GameSession, LogEvent, SessionStore
 
-__version__ = '0.1.0'
+__version__ = "0.1.0"
 
 
 class ViewModelApp:
@@ -61,9 +61,9 @@ class ViewModelApp:
         self.config = conf
         self.config.app_version = __version__
 
-        self.logger = logging.getLogger('View_Model_App')
+        self.logger = logging.getLogger("View_Model_App")
 
-        self.logger.info('%s version %s', self.__class__.__name__, __version__)
+        self.logger.info("%s version %s", self.__class__.__name__, __version__)
 
         self.sessions = SessionStore(config=conf, logger=self.logger)
 
@@ -99,20 +99,20 @@ class ViewModelApp:
             error code on failure.
         """
         try:
-            data = request_model.model_validate_json(params or '{}')
+            data = request_model.model_validate_json(params or "{}")
         except ValidationError as err:
-            self.logger.error('%s: %r -- %s', ApiError.PARAMS_ERROR.value, params, err)
+            self.logger.error("%s: %r -- %s", ApiError.PARAMS_ERROR.value, params, err)
             return SanityCheckFailure(error=ApiError.PARAMS_ERROR)
 
-        self.logger.info('%s: %r', LogEvent.DATA_RECEIVED.value, data)
+        self.logger.info("%s: %r", LogEvent.DATA_RECEIVED.value, data)
 
-        game_id = ''
-        game_secret = ''
+        game_id = ""
+        game_secret = ""
         if isinstance(data, BaseGameRequest):
             game_id = data.game_id[: self.config.session_name_max_chars]
             game_secret = data.game_secret[: self.config.session_name_max_chars]
 
-        if not ignore_empty_game_id and game_id == '':
+        if not ignore_empty_game_id and game_id == "":
             return SanityCheckFailure(error=ApiError.INVALID_GAME_ID)
 
         session = self.sessions.get(game_id)
@@ -120,7 +120,11 @@ class ViewModelApp:
         if not ignore_missing_game and session is None:
             return SanityCheckFailure(error=ApiError.GAME_ID_DOES_NOT_EXIST)
 
-        if not ignore_empty_game_secret and session is not None and session.game_secret != game_secret:
+        if (
+            not ignore_empty_game_secret
+            and session is not None
+            and session.game_secret != game_secret
+        ):
             return SanityCheckFailure(error=ApiError.INVALID_SECRET)
 
         if check_max_sessions and self.sessions.is_full() and session is None:
@@ -148,7 +152,7 @@ class ViewModelApp:
         Returns:
             PublicConfigResponse: Public configuration.
         """
-        return PublicConfigResponse(self.config.model_dump(by_alias=True, exclude={'secret'}))
+        return PublicConfigResponse(self.config.model_dump(by_alias=True, exclude={"secret"}))
 
     @export
     def get_status_enum(self) -> StatusEnumResponse:
@@ -169,7 +173,7 @@ class ViewModelApp:
         self.sessions.evict_inactive()
 
         games = [
-            RunningGameInfo(game_id=game_id, has_secret=session.game_secret != '')
+            RunningGameInfo(game_id=game_id, has_secret=session.game_secret != "")
             for game_id, session in self.sessions.items()
         ]
 
@@ -185,7 +189,9 @@ class ViewModelApp:
         Returns:
             ApiResponse: Outcome of the operation.
         """
-        sanity_check = self._sanity_check(BaseGameRequest, params, ignore_missing_game=True, check_max_sessions=True)
+        sanity_check = self._sanity_check(
+            BaseGameRequest, params, ignore_missing_game=True, check_max_sessions=True
+        )
         if isinstance(sanity_check, SanityCheckFailure):
             return ApiResponse(status=StatusFunction.ERROR.name, error=sanity_check.error)
 
@@ -198,7 +204,11 @@ class ViewModelApp:
             _ = game.set_penalty_time(self.config.penalty_timeout_seconds)
             _ = game.set_max_player(self.config.max_players)
             return GameSession(
-                game=game, game_secret=game_secret, created=now, last_accessed=now, ttl=self.config.session_ttl_seconds
+                game=game,
+                game_secret=game_secret,
+                created=now,
+                last_accessed=now,
+                ttl=self.config.session_ttl_seconds,
             )
 
         self.sessions.create_if_missing(game_id, build_session)
@@ -229,14 +239,14 @@ class ViewModelApp:
 
         secret = sanity_check.request.secret
 
-        if secret == '':
+        if secret == "":
             return ApiResponse(status=StatusFunction.ERROR.name, error=ApiError.PARAMS_ERROR)
 
         if secret != self.config.secret:
             return ApiResponse(status=StatusFunction.ERROR.name, error=ApiError.NOT_ALLOWED)
 
         self.sessions.clear()
-        self.logger.info('%s: Lord Vader will be pleased', LogEvent.ORDER_66.value)
+        self.logger.info("%s: Lord Vader will be pleased", LogEvent.ORDER_66.value)
 
         return ApiResponse(status=StatusFunction.SUCCESS.name)
 
@@ -260,7 +270,9 @@ class ViewModelApp:
 
         with self.sessions.locked(sanity_check.game_id) as session:
             if session is None:
-                return ApiResponse(status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST)
+                return ApiResponse(
+                    status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST
+                )
 
             game = session.game
 
@@ -293,7 +305,9 @@ class ViewModelApp:
 
         with self.sessions.locked(sanity_check.game_id) as session:
             if session is None:
-                return ApiResponse(status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST)
+                return ApiResponse(
+                    status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST
+                )
 
             game = session.game
 
@@ -304,7 +318,9 @@ class ViewModelApp:
             player_color = sanity_check.request.color
 
             if len(player_name) <= 2:
-                return ApiResponse(status=StatusFunction.ERROR.name, error=ApiError.INVALID_PLAYER_NAME)
+                return ApiResponse(
+                    status=StatusFunction.ERROR.name, error=ApiError.INVALID_PLAYER_NAME
+                )
 
             result = game.add_player(player_name=player_name, player_color=player_color)
 
@@ -332,7 +348,9 @@ class ViewModelApp:
 
         with self.sessions.locked(sanity_check.game_id) as session:
             if session is None:
-                return ApiResponse(status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST)
+                return ApiResponse(
+                    status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST
+                )
 
             game = session.game
 
@@ -359,7 +377,9 @@ class ViewModelApp:
 
         with self.sessions.locked(sanity_check.game_id) as session:
             if session is None:
-                return ApiResponse(status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST)
+                return ApiResponse(
+                    status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST
+                )
 
             game = session.game
 
@@ -399,7 +419,9 @@ class ViewModelApp:
 
         with self.sessions.locked(sanity_check.game_id) as session:
             if session is None:
-                return ApiResponse(status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST)
+                return ApiResponse(
+                    status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST
+                )
 
             game = session.game
             result = game.apply_penalty_from_player_name(sanity_check.request.player_name)
@@ -430,20 +452,24 @@ class ViewModelApp:
 
         with self.sessions.locked(sanity_check.game_id) as session:
             if session is None:
-                return ApiResponse(status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST)
+                return ApiResponse(
+                    status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST
+                )
 
             game = session.game
 
             if not game.get_players():
-                return ApiResponse(status=StatusFunction.ERROR.name, error=ApiError.PLAYER_NOT_FOUND)
+                return ApiResponse(
+                    status=StatusFunction.ERROR.name, error=ApiError.PLAYER_NOT_FOUND
+                )
 
             if game.is_game_ended():
                 return ApiResponse(status=StatusFunction.ERROR.name, error=ApiError.NOT_ALLOWED)
 
             game.update_game(sanity_check.request.enable_pause)
-            self.logger.info('Game is now: %s', game.get_game_state())
+            self.logger.info("Game is now: %s", game.get_game_state())
             if self.logger.isEnabledFor(logging.DEBUG):
-                self.logger.debug('Grid Layout:\n%s', game.grid.grid_as_str())
+                self.logger.debug("Grid Layout:\n%s", game.grid.grid_as_str())
 
             SessionStore.touch(session)
             return GameGridResponse(
@@ -469,7 +495,9 @@ class ViewModelApp:
 
         with self.sessions.locked(sanity_check.game_id) as session:
             if session is None:
-                return ApiResponse(status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST)
+                return ApiResponse(
+                    status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST
+                )
 
             hard_reset = sanity_check.request.hard
             old_game = session.game
@@ -492,7 +520,9 @@ class ViewModelApp:
                     )
 
             SessionStore.touch(session)
-            return GameStateResponse(status=StatusFunction.SUCCESS.name, game_state=new_game.get_game_state())
+            return GameStateResponse(
+                status=StatusFunction.SUCCESS.name, game_state=new_game.get_game_state()
+            )
 
     @export
     def get_game(self, params: bytes | str | None = None) -> ApiResponse:
@@ -510,12 +540,14 @@ class ViewModelApp:
 
         with self.sessions.locked(sanity_check.game_id) as session:
             if session is None:
-                return ApiResponse(status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST)
+                return ApiResponse(
+                    status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST
+                )
 
             game = session.game
 
             if self.logger.isEnabledFor(logging.DEBUG):
-                self.logger.debug('Grid Layout:\n%s', game.grid.grid_as_str())
+                self.logger.debug("Grid Layout:\n%s", game.grid.grid_as_str())
 
             SessionStore.touch(session)
             return GameGridResponse(
@@ -541,10 +573,14 @@ class ViewModelApp:
 
         with self.sessions.locked(sanity_check.game_id) as session:
             if session is None:
-                return ApiResponse(status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST)
+                return ApiResponse(
+                    status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST
+                )
 
             SessionStore.touch(session)
-            return GameStateResponse(status=StatusFunction.SUCCESS.name, game_state=session.game.get_game_state())
+            return GameStateResponse(
+                status=StatusFunction.SUCCESS.name, game_state=session.game.get_game_state()
+            )
 
     @export
     def get_hints(self, params: bytes | str | None = None) -> ApiResponse:
@@ -562,7 +598,9 @@ class ViewModelApp:
 
         with self.sessions.locked(sanity_check.game_id) as session:
             if session is None:
-                return ApiResponse(status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST)
+                return ApiResponse(
+                    status=StatusFunction.ERROR.name, error=ApiError.GAME_ID_DOES_NOT_EXIST
+                )
 
             game = session.game
             SessionStore.touch(session)

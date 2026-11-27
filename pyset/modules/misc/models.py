@@ -32,23 +32,25 @@ class AppConfig(BaseSettings):
     names stay ``snake_case``.
     """
 
-    model_config = SettingsConfigDict(populate_by_name=True, env_file='.env', env_file_encoding='utf-8', extra='ignore')
+    model_config = SettingsConfigDict(
+        populate_by_name=True, env_file=".env", env_file_encoding="utf-8", extra="ignore"
+    )
 
-    service_id: str = 'pySET'
+    service_id: str = "pySET"
     # Single source of truth is pyproject.toml's [project] version -- config.json should not
     # (and no longer does) carry its own copy that can drift out of sync on a version bump.
-    version: str = Field(default_factory=lambda: importlib.metadata.version('pyset'))
-    app_version: str = '0.0.0'
-    logging_level: int | str = 'INFO'
-    max_sessions: int = Field(default=10, alias='MAX_SESSIONS')
-    session_name_max_chars: int = Field(default=36, alias='SESSION_NAME_MAX_CHARS')
-    session_ttl_seconds: int = Field(default=1800, alias='SESSION_TTL_SECONDS')
-    max_players: int = Field(default=4, alias='MAX_PLAYERS')
-    player_name_max_chars: int = Field(default=12, alias='PLAYER_NAME_MAX_CHARS')
-    submit_timeout_seconds: int = Field(default=10, alias='SUBMIT_TIMEOUT_SECONDS')
-    penalty_timeout_seconds: int = Field(default=20, alias='PENALTY_TIMEOUT_SECONDS')
+    version: str = Field(default_factory=lambda: importlib.metadata.version("pyset"))
+    app_version: str = "0.0.0"
+    logging_level: int | str = "INFO"
+    max_sessions: int = Field(default=10, alias="MAX_SESSIONS")
+    session_name_max_chars: int = Field(default=36, alias="SESSION_NAME_MAX_CHARS")
+    session_ttl_seconds: int = Field(default=1800, alias="SESSION_TTL_SECONDS")
+    max_players: int = Field(default=4, alias="MAX_PLAYERS")
+    player_name_max_chars: int = Field(default=12, alias="PLAYER_NAME_MAX_CHARS")
+    submit_timeout_seconds: int = Field(default=10, alias="SUBMIT_TIMEOUT_SECONDS")
+    penalty_timeout_seconds: int = Field(default=20, alias="PENALTY_TIMEOUT_SECONDS")
     ai: AIDifficultyConfig = Field(default_factory=AIDifficultyConfig)
-    secret: str = Field(default='', validation_alias=AliasChoices('secret', 'PYSET_ADMIN_SECRET'))
+    secret: str = Field(default="", validation_alias=AliasChoices("secret", "PYSET_ADMIN_SECRET"))
 
     @classmethod
     def settings_customise_sources(

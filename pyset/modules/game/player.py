@@ -15,7 +15,11 @@ class Player:
     """A single participant (human or AI) in a :class:`pyset.modules.game.game.Game`."""
 
     def __init__(
-        self, player_name: str = '', player_color: str = '#000000', is_ai: bool = False, difficulty: str | None = None
+        self,
+        player_name: str = "",
+        player_color: str = "#000000",
+        is_ai: bool = False,
+        difficulty: str | None = None,
     ):
         """Initializes a Player.
 
@@ -102,7 +106,9 @@ class Player:
         Returns:
             float: Updated penalty timestamp.
         """
-        self._last_penalty = self._last_penalty + elapsed_time_during_pause if self._last_penalty != 0 else 0
+        self._last_penalty = (
+            self._last_penalty + elapsed_time_during_pause if self._last_penalty != 0 else 0
+        )
         return self._last_penalty
 
     def get_stats(self) -> PlayerStats:
@@ -114,7 +120,9 @@ class Player:
         average_answers_time = 0
 
         if self._set_found_elapsed_time:
-            average_answers_time = int(sum(self._set_found_elapsed_time) / len(self._set_found_elapsed_time))
+            average_answers_time = int(
+                sum(self._set_found_elapsed_time) / len(self._set_found_elapsed_time)
+            )
 
         return PlayerStats(
             name=self._name,

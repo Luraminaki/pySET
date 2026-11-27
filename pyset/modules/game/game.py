@@ -100,7 +100,11 @@ class Game:
         return list(self._players)
 
     def add_player(
-        self, player_name: str | None, player_color: str = '#000000', is_ai: bool = False, difficulty: str | None = None
+        self,
+        player_name: str | None,
+        player_color: str = "#000000",
+        is_ai: bool = False,
+        difficulty: str | None = None,
     ) -> PlayerActionResult:
         """Adds a new player to the game.
 
@@ -114,17 +118,19 @@ class Game:
             PlayerActionResult: Outcome of the operation.
         """
         if player_name is None:
-            return PlayerActionResult(status=False, error='PLAYER_NAME_IS_NONE')
+            return PlayerActionResult(status=False, error="PLAYER_NAME_IS_NONE")
 
         if len(self._players) >= self._max_players:
-            return PlayerActionResult(status=False, error='MAX_PLAYER_REACHED')
+            return PlayerActionResult(status=False, error="MAX_PLAYER_REACHED")
 
         if is_ai:
-            player_name = player_name if player_name else 'bot-{}'.format(str(uuid4()).split('-', 1)[0])
+            player_name = (
+                player_name if player_name else "bot-{}".format(str(uuid4()).split("-", 1)[0])
+            )
 
         player, _ = self._select_player_from_name(player_name=player_name)
         if player is not None:
-            return PlayerActionResult(status=False, error='PLAYER_NAME_ALREADY_EXISTS')
+            return PlayerActionResult(status=False, error="PLAYER_NAME_ALREADY_EXISTS")
 
         self._players.append(Player(player_name, player_color, is_ai, difficulty))
 
@@ -140,17 +146,19 @@ class Game:
             PlayerActionResult: Outcome of the operation.
         """
         if not self._players:
-            return PlayerActionResult(status=False, error='NO_PLAYER')
+            return PlayerActionResult(status=False, error="NO_PLAYER")
 
         player, player_id = self._select_player_from_name(player_name=player_name)
         if player is None:
-            return PlayerActionResult(status=False, error='PLAYER_DOES_NOT_EXIST')
+            return PlayerActionResult(status=False, error="PLAYER_DOES_NOT_EXIST")
 
         del self._players[player_id]
 
         return PlayerActionResult(status=True)
 
-    def submit_set_from_player_name(self, player_name: str, card_set: list[int] | None = None) -> SubmitSetResult:
+    def submit_set_from_player_name(
+        self, player_name: str, card_set: list[int] | None = None
+    ) -> SubmitSetResult:
         """Attempts to submit a set on behalf of a named player.
 
         Args:
@@ -164,11 +172,11 @@ class Game:
         card_set = [] if card_set is None else card_set
 
         if self._game_state == GameState.ENDED:
-            return SubmitSetResult(status=False, cards_set=card_set, error='GAME_ENDED')
+            return SubmitSetResult(status=False, cards_set=card_set, error="GAME_ENDED")
 
         player, _ = self._select_player_from_name(player_name=player_name)
         if player is None:
-            return SubmitSetResult(status=False, cards_set=card_set, error='PLAYER_IS_NONE')
+            return SubmitSetResult(status=False, cards_set=card_set, error="PLAYER_IS_NONE")
 
         if player.is_ai:
             possible_sets = self.grid.get_unique_sets_on_grid()
@@ -177,17 +185,21 @@ class Game:
         if int(time.time() - player.get_last_penalty()) <= self._penalty_time:
             player_name_upper = player.name.upper()
             return SubmitSetResult(
-                status=False, cards_set=card_set, error=f'PLAYER_{player_name_upper}_STILL_UNDER_PENALTY'
+                status=False,
+                cards_set=card_set,
+                error=f"PLAYER_{player_name_upper}_STILL_UNDER_PENALTY",
             )
 
         status = player.submit_set(
-            card_set, self._timer - self._elapsed_time_before_pause, self.grid.fold_cards_if_possible
+            card_set,
+            self._timer - self._elapsed_time_before_pause,
+            self.grid.fold_cards_if_possible,
         )
 
         if status:
             self.reset_timer()
 
-        error = '' if status else f'INVALID_SET_PENALTY_APPLIED_TO_{player.name.upper()}'
+        error = "" if status else f"INVALID_SET_PENALTY_APPLIED_TO_{player.name.upper()}"
         return SubmitSetResult(status=status, cards_set=card_set, error=error)
 
     def apply_penalty_from_player_name(self, player_name: str) -> PlayerActionResult:
@@ -201,7 +213,7 @@ class Game:
         """
         player, _ = self._select_player_from_name(player_name=player_name)
         if player is None:
-            return PlayerActionResult(status=False, error='PLAYER_IS_NONE')
+            return PlayerActionResult(status=False, error="PLAYER_IS_NONE")
 
         _ = player.apply_penalty()
         return PlayerActionResult(status=True)
@@ -245,12 +257,16 @@ class Game:
             self._game_state = GameState.PAUSED
 
             self._timer_paused = current_time
-            self._elapsed_time_before_pause = self._elapsed_time_before_pause + self._timer_paused - self._timer
+            self._elapsed_time_before_pause = (
+                self._elapsed_time_before_pause + self._timer_paused - self._timer
+            )
 
             return
 
         if self._timer_paused != 0:
-            self._elapsed_time_during_pause = self._elapsed_time_during_pause + current_time - self._timer_paused
+            self._elapsed_time_during_pause = (
+                self._elapsed_time_during_pause + current_time - self._timer_paused
+            )
 
         self._game_state = GameState.RUNNING
 
@@ -272,7 +288,10 @@ class Game:
         Returns:
             bool: True if the game has ended, False otherwise.
         """
-        return self.grid.get_number_cards_left_in_deck() == 0 and not self.grid.has_unique_sets_on_grid()
+        return (
+            self.grid.get_number_cards_left_in_deck() == 0
+            and not self.grid.has_unique_sets_on_grid()
+        )
 
     def get_game_state(self) -> str:
         """Returns the current game state.
@@ -286,10 +305,10 @@ class Game:
 def main() -> None:
     """Runs a scripted demo game between a single AI player and itself."""
     set_game = Game(Grid())
-    _ = set_game.add_player('', is_ai=True)
+    _ = set_game.add_player("", is_ai=True)
 
     ai_player: Player | None = None
-    ai_player_name = ''
+    ai_player_name = ""
 
     players = set_game.get_players()
     if players and players[0].is_ai:
@@ -302,8 +321,8 @@ def main() -> None:
         if submit_status:
             set_game.update_game(enable_pause=False)
 
-        print(f'Grid Layout:\n{set_game.grid.grid_as_str()}\n')
-        print(f'Deck has {set_game.grid.get_number_cards_left_in_deck()} cards left')
+        print(f"Grid Layout:\n{set_game.grid.grid_as_str()}\n")
+        print(f"Deck has {set_game.grid.get_number_cards_left_in_deck()} cards left")
 
         # Simulating brain speed (I know, this one is very fast)
         time.sleep(0.5)
@@ -316,13 +335,13 @@ def main() -> None:
         submit_result = set_game.submit_set_from_player_name(ai_player_name)
         submit_status = submit_result.status
         if submit_status:
-            print(f'Player {ai_player_name} found a set: {submit_result.cards_set}\n')
+            print(f"Player {ai_player_name} found a set: {submit_result.cards_set}\n")
 
     if ai_player is not None:
-        print(f'\nPlayer {ai_player_name} stats:')
+        print(f"\nPlayer {ai_player_name} stats:")
         for key, value in ai_player.get_stats().model_dump().items():
-            print(f'{key}: {value}')
+            print(f"{key}: {value}")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

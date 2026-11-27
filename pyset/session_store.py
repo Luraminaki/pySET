@@ -30,20 +30,22 @@ class GameSession(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     game: Game
-    game_secret: str = ''
+    game_secret: str = ""
     created: int
     last_accessed: int
     ttl: int
-    lock: SkipValidation[threading.Lock] = Field(default_factory=threading.Lock, exclude=True, repr=False)
+    lock: SkipValidation[threading.Lock] = Field(
+        default_factory=threading.Lock, exclude=True, repr=False
+    )
 
 
 class LogEvent(enum.StrEnum):
     """Human-readable tags used in log lines (not part of the wire contract)."""
 
-    DATA_RECEIVED = 'DATA_RECEIVED'
-    DELETING_GAME = 'DELETING_GAME'
-    DELETING_GAME_TTL_REACHED = 'DELETING_GAME_TTL_REACHED'
-    ORDER_66 = 'ORDER_66'
+    DATA_RECEIVED = "DATA_RECEIVED"
+    DELETING_GAME = "DELETING_GAME"
+    DELETING_GAME_TTL_REACHED = "DELETING_GAME_TTL_REACHED"
+    ORDER_66 = "ORDER_66"
 
 
 class SessionStore:
@@ -146,10 +148,13 @@ class SessionStore:
 
                 for game_id in inactive_games:
                     last_accessed = time.strftime(
-                        '%Y-%m-%d %H:%M:%S', time.localtime(self._sessions[game_id].last_accessed)
+                        "%Y-%m-%d %H:%M:%S", time.localtime(self._sessions[game_id].last_accessed)
                     )
                     self._logger.info(
-                        '%s: %s -- last_accessed: %s', LogEvent.DELETING_GAME_TTL_REACHED.value, game_id, last_accessed
+                        "%s: %s -- last_accessed: %s",
+                        LogEvent.DELETING_GAME_TTL_REACHED.value,
+                        game_id,
+                        last_accessed,
                     )
                     del self._sessions[game_id]
 

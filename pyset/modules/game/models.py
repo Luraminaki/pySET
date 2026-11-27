@@ -12,7 +12,7 @@ class PlayerStats(BaseModel):
     """Snapshot of a single player's identity and performance for the current game."""
 
     name: str
-    color: str = '#000000'
+    color: str = "#000000"
     is_ai: bool = False
     difficulty: str | None = None
     calls: int = 0
@@ -27,7 +27,7 @@ class PlayerActionResult(BaseModel):
     """Outcome of a roster-changing or penalty action (add/remove player, apply penalty)."""
 
     status: bool
-    error: str = ''
+    error: str = ""
 
 
 class SubmitSetResult(BaseModel):
@@ -35,4 +35,4 @@ class SubmitSetResult(BaseModel):
 
     status: bool
     cards_set: list[int] = []
-    error: str = ''
+    error: str = ""
