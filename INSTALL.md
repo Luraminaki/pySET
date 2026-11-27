@@ -134,14 +134,16 @@ root:
 
 ```sh
 ruff check .
-ruff format .
+ruff format --check .   # drop --check to reformat
 basedpyright
-pylint pyset tests gunicorn
+pylint pyset tests gunicorn/*.py   # gunicorn/ holds config files, not a package
+radon cc -s -n C pyset gunicorn   # prints any function above grade B
+vulture --min-confidence 80 --ignore-names cls pyset gunicorn   # below 80%: framework-used names
 pytest
 ```
 
-These are the exact same checks the `Python CI` GitHub Actions workflow
-(`.github/workflows/python-ci.yml`) runs on every push/PR.
+The `Python CI` GitHub Actions workflow (`.github/workflows/python-ci.yml`) runs the same checks
+on every push/PR, except radon, which only prints (it never fails a run).
 
 The admin endpoint that wipes every running game session (`delete_running_games`) is protected by a
 secret. `config.json` ships with an empty `secret` (which disables the endpoint entirely), so if you

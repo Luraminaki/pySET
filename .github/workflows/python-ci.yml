@@ -38,7 +38,10 @@ jobs:
         run: basedpyright
 
       - name: pylint
-        run: pylint pyset tests gunicorn
+        run: pylint pyset tests gunicorn/*.py
+
+      - name: vulture
+        run: vulture --min-confidence 80 --ignore-names cls pyset gunicorn
 
       - name: pytest
         run: pytest -v
