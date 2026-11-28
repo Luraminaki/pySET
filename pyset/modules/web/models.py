@@ -39,8 +39,9 @@ DEFAULT_PLAYER_COLOR = "#000000"
 class ApiError(enum.StrEnum):
     """Stable error codes returned to the client in the ``error`` field of a response.
 
-    Values are part of the wire contract: the frontend string-matches ``CARDS_NOT_FOUND``
-    (``TurnControl.vue``), so none of these values may change even if renamed on the Python side.
+    Values are part of the wire contract: the frontend matches them (``flask/assets/api.js`` maps
+    them to messages, ``flask/stores/`` reacts to some), so none of these values may change even if
+    renamed on the Python side.
     """
 
     PARAMS_ERROR = "PARAMS_ERROR"

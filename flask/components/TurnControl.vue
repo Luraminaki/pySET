@@ -1,152 +1,138 @@
 <template>
-
-  <div class="mt-4 is-flex">
-    <BButton :variant="buttonGameStateFlavor.variant" @click="changeGameStateRequest()" :disabled="!canToggleGameState">{{ buttonGameStateFlavor.text }}</BButton>
-    <BButton :variant="setCalled ? (canSendSet? 'success' : 'outline-success') : 'info'"
-             @click="setCalled ? sendSelection(store.selectedPlayer) : selectSubmittingPlayer()"
-             :disabled="setCalled ? !canSendSet : !canCallSet">{{ setCalled ? 'Submit SET' : 'SET!' }}</BButton>
-    <BButton variant="outline-primary"
-             @click="getRandomHint()"
-             :disabled="disableHint">HINT</BButton>
+  <div class="mt-4 d-flex justify-content-between">
+    <BButton
+      :variant="buttonGameStateFlavor.variant"
+      :disabled="!canToggleGameState"
+      @click="game.startOrPauseGame()"
+    >
+      {{ buttonGameStateFlavor.text }}
+    </BButton>
+    <BButton
+      v-if="game.canPickCards"
+      :variant="canSendSet ? 'success' : 'outline-success'"
+      :disabled="!canSendSet"
+      @click="game.submitSet(game.selectedPlayer, [...game.selectedCards])"
+    >
+      Submit SET
+    </BButton>
+    <BButton
+      v-else
+      variant="info"
+      :disabled="!canCallSet"
+      @click="callSet()"
+    >
+      SET!
+    </BButton>
+    <BButton
+      variant="outline-primary"
+      :disabled="disableHint"
+      @click="game.requestHint()"
+    >
+      HINT
+    </BButton>
   </div>
 
-  <p v-if="store.playersStats.length == 0" style="color: red; font-size: 0.63rem; margin-bottom: 0px; margin-top: 0px">Add at least one player to start</p>
+  <p
+    v-if="game.playersStats.length === 0"
+    class="add-player-hint"
+  >
+    Add at least one player to start
+  </p>
 
-  <b-modal v-model="modalSelectPlayer.do" :title="modalSelectPlayer.modalTitle" no-close-on-backdrop no-close-on-esc no-footer>
-    <div class="is-flex">
-      <BButton pill v-for="player in humanPlayers" :key="player.name" @click="onPlayerPicked(player.name)">
+  <BModal
+    v-model="showSelectPlayer"
+    title="Select player"
+    no-close-on-backdrop
+    no-close-on-esc
+    no-footer
+  >
+    <div class="d-flex justify-content-between">
+      <BButton
+        v-for="player in humanPlayers"
+        :key="player.name"
+        pill
+        @click="onPlayerPicked(player.name)"
+      >
         {{ player.name }}
       </BButton>
     </div>
-  </b-modal>
-
+  </BModal>
 </template>
 
 <script setup>
-import { ref, computed, watch } from "vue";
-import { useGameStore } from "~/stores/game.js";
-import { GameStates, PlayerStates } from "~/assets/states.js";
+import { computed, ref } from 'vue';
+import { SET_SIZE, useGameStore } from '~/stores/game.js';
+import { GameStates, PlayerStates } from '~/assets/states.js';
 
-// ##################
-// #####  VARS  #####
-// ##################
+const game = useGameStore();
 
-const store = useGameStore();
+const showSelectPlayer = ref(false);
 
-const modalSelectPlayer = ref({ do: false, modalTitle: 'Select player', modalMessage: '' });
+const hasPlayers = computed(() => game.playersStats.length !== 0);
+const isRunning = computed(() => game.gameState === GameStates.RUNNING.name);
+const isIdle = computed(() => game.playerState === PlayerStates.IDLE.name);
 
-// Control variables
-const canToggleGameState = computed(() => (store.playerState == PlayerStates.IDLE.name &&
-                                           (store.gameState == GameStates.NEW.name ||
-                                            store.gameState == GameStates.RUNNING.name ||
-                                            store.gameState == GameStates.PAUSED.name) &&
-                                           store.playersStats.length != 0));
-const disableHint = computed(() => (store.gameState != GameStates.RUNNING.name ||
-                                    store.playerState == PlayerStates.SUBMITTING.name ||
-                                    store.playerState == PlayerStates.LOCKED.name))
-const canCallSet = computed(() => (store.playerState == PlayerStates.IDLE.name &&
-                                   store.gameState == GameStates.RUNNING.name &&
-                                   store.playersStats.length != 0));
-// selectedPlayer is cleared once the set is sent or the deadline passed: no second submit then.
-const canSendSet = computed(() => (store.playerState == PlayerStates.SUBMITTING.name &&
-                                   store.selectedPlayer != '' &&
-                                   store.gameState == GameStates.RUNNING.name &&
-                                   store.playersStats.length != 0 &&
-                                   store.selectedCards.length == store.validAmountSelectedCards));
-
-const setCalled = ref(false);
+const canToggleGameState = computed(() => (isIdle.value &&
+                                           [GameStates.NEW.name, GameStates.RUNNING.name, GameStates.PAUSED.name].includes(game.gameState) &&
+                                           hasPlayers.value));
+const disableHint = computed(() => (!isRunning.value ||
+                                    game.playerState === PlayerStates.SUBMITTING.name ||
+                                    game.playerState === PlayerStates.LOCKED.name));
+const canCallSet = computed(() => (isIdle.value && isRunning.value && hasPlayers.value));
+const canSendSet = computed(() => (game.canPickCards && isRunning.value && hasPlayers.value &&
+                                   game.selectedCards.length === SET_SIZE));
 
 // Start - Pause button cosmetic changes
 const buttonGameStateFlavor = computed(() => {
-  const flavor = {variant: 'secondary', text: 'LOCKED'};
-  switch(store.gameState) {
+  switch (game.gameState) {
     case GameStates.RUNNING.name:
-      flavor.variant = 'warning'; flavor.text = 'PAUSE';
-      break;
+      return { variant: 'warning', text: 'PAUSE' };
     case GameStates.PAUSED.name:
-      flavor.variant = 'success'; flavor.text = 'RESUME';
-      break;
+      return { variant: 'success', text: 'RESUME' };
     case GameStates.NEW.name:
-      flavor.variant = 'success'; flavor.text = 'START';
-      break;
+      return { variant: 'success', text: 'START' };
     default:
-      break;
+      return { variant: 'secondary', text: 'LOCKED' };
   }
-  return flavor;
 });
 
-const humanPlayers = computed(() => store.playersStats.filter(playersStats => !playersStats.is_ai));
+const humanPlayers = computed(() => game.playersStats.filter((player) => !player.is_ai));
 
-// https://stackoverflow.com/questions/59125857/how-to-watch-props-change-with-vue-composition-api-vue-3
-watch(
-  () => store.playerState, async (newValue, oldValue) => {
-    if (newValue != PlayerStates.SUBMITTING.name && oldValue == PlayerStates.SUBMITTING.name) {
-      setCalled.value = false;
-    }
-  }
-);
+const onPlayerPicked = async (playerName) => {
+  showSelectPlayer.value = false;
+  await game.proceedWithSelectedPlayer(playerName);
+};
 
-// ###################
-// #####  FUNCS  #####
-// ###################
+// A single human player calls SET on their own; with several, the game pauses while they say who
+// called it.
+const callSet = async () => {
+  game.clearCards();
 
-const selectSubmittingPlayer = async () => {
-  store.untoggleAllCards();
-
-  if (humanPlayers.value.length == 1) {
+  if (humanPlayers.value.length === 1) {
     await onPlayerPicked(humanPlayers.value[0].name);
     return;
   }
 
-  if (store.gameState == GameStates.RUNNING.name) {
-    const resp = await store.startOrPauseGame();
+  if (isRunning.value) {
+    const resp = await game.startOrPauseGame();
     if (!resp.status) {
       return;
     }
   }
 
-  modalSelectPlayer.value.do = true;
-};
-
-const onPlayerPicked = async (playerName) => {
-  modalSelectPlayer.value.do = false;
-
-  const resp = await store.proceedWithSelectedPlayer(playerName);
-  if (!resp.status) {
-    return;
-  }
-
-  setCalled.value = true;
-};
-
-// ###################
-// ###  WebAppAPI  ###
-// ###################
-
-const changeGameStateRequest = async () => {
-  await store.startOrPauseGame();
-};
-
-const getRandomHint = async () => {
-  await store.requestHint();
-};
-
-const sendSelection = async (playerName) => {
-  // A copy: the live selection empties as soon as the cards get deselected.
-  await store.submitSet(playerName, [...store.selectedCards]);
-
-  setCalled.value = false;
+  showSelectPlayer.value = true;
 };
 </script>
 
 <style scoped>
-.is-flex {
-  display: flex;
-  flex-direction: row;
-  justify-content: space-between;
-}
-
 .btn {
   width: 30% !important;
+}
+
+.add-player-hint {
+  color: red;
+  font-size: 0.63rem;
+  margin-bottom: 0;
+  margin-top: 0;
 }
 </style>

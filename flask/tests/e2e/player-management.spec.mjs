@@ -22,7 +22,7 @@ test('adds and removes a player', async ({ page }) => {
   await expect(playerListItem(page, 'Dave')).toBeVisible();
 
   await page.click('button:has-text("Carol")');
-  await page.click('button:has-text("DELETE PLAYER")');
+  await page.getByRole('button', { name: 'Delete player Carol', exact: true }).click();
   await page.waitForSelector('text=Remove player Carol');
   await page.click('.modal.show button:has-text("OK")');
 

@@ -5,5 +5,9 @@
 .gitignore
 Dockerfile
 
-# Artifacts that will be built during image creation.
-node_modules
+# Artifacts that will be built during image creation, at any depth (the frontend's are under
+# flask/).
+**/node_modules
+**/.nuxt
+**/.output
+**/dist

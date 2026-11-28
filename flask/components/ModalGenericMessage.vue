@@ -1,18 +1,17 @@
 <template>
-
-  <b-modal v-model="store.modalGenericMessage.triggerModal"
-           :title="store.modalGenericMessage.modalTitle"
-           ok-only
-           no-close-on-backdrop no-close-on-esc
-           @ok="store.clearMessage()"
-           @close="store.clearMessage()">
-    {{ store.modalGenericMessage.modalMessage }}
-  </b-modal>
-
+  <BModal
+    v-model="app.message.show"
+    :title="app.message.title"
+    ok-only
+    no-close-on-backdrop
+    no-close-on-esc
+  >
+    {{ app.message.text }}
+  </BModal>
 </template>
 
 <script setup>
-import { useGameStore } from "~/stores/game.js";
+import { useAppStore } from '~/stores/app.js';
 
-const store = useGameStore();
+const app = useAppStore();
 </script>

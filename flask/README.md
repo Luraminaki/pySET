@@ -15,7 +15,9 @@ Run from this directory (`flask/`):
 |----------------------------|-------------------------------------------------------------------------|
 | `npm ci`                   | Installs the dependencies, exactly as pinned in `package-lock.json`     |
 | `npm run generate`         | Builds the static site into `flask/dist`, which the server serves        |
-| `npm run dev`              | Nuxt dev server on `http://localhost:3000`, calling the backend on `:10000` |
+| `npm run dev`              | Nuxt dev server on `http://localhost:3000`, proxying `/api` to the backend on `:10000` |
+| `npm run lint`             | ESLint with Nuxt's recommended rules (`npm run lint:fix` fixes what it can) |
+| `npm run test:unit`        | `node --test` unit tests of the plain modules (`tests/unit/`)           |
 | `npm run test:e2e`         | Playwright end-to-end tests (starts the dev server and the backend)     |
 | `npm run test:e2e:ui`      | Same, in Playwright's interactive UI mode                               |
 | `npm run test:e2e:report`  | Reopens the HTML report of the last run                                 |

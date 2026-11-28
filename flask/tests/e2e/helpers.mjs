@@ -40,6 +40,12 @@ const HINTED_CARD_SELECTOR = `${GRID_CARD_SELECTOR}.border-warning`;
 export const SET_BUTTON = 'SET!';
 /** Name of the button sending the selected cards, shown while a player is submitting. */
 export const SUBMIT_SET_BUTTON = 'Submit SET';
+/** Label of the Create/Join dialog's game id input. */
+export const GAME_ID_LABEL = 'Game ID';
+/** Label of the Create/Join dialog's password input, for a new game. */
+export const GAME_PASSWORD_LABEL = 'Game password';
+/** Label of the "ADD" dialog's color input. */
+export const PLAYER_COLOR_LABEL = 'Player color';
 /** Matches the notice of a penalty, "<N>s penalty applied to <player>" (Timers.vue). */
 export const PENALTY_NOTICE = /penalty applied to/i;
 /** Matches the toasts bootstrap-vue-next's orchestrator renders, the penalty notice included. */
@@ -91,10 +97,10 @@ export function createJoinDialog(page) {
  */
 export async function submitCreateJoin(page, gameId, password = '') {
   const dialog = createJoinDialog(page);
-  await dialog.getByPlaceholder(/^Game ID/).fill(gameId);
+  await dialog.getByLabel(GAME_ID_LABEL, { exact: true }).fill(gameId);
   if (password) {
-    // Anchored: each listed password-protected game has its own (collapsed) "Password" input.
-    await dialog.getByPlaceholder(/^Password \(/).fill(password);
+    // Exact: each listed password-protected game has its own (collapsed) password input.
+    await dialog.getByLabel(GAME_PASSWORD_LABEL, { exact: true }).fill(password);
   }
   await dialog.getByRole('button', { name: 'CREATE / JOIN', exact: true }).click();
   await expect(page.getByRole('button', { name: ADD_PLAYER_BUTTON })).toBeVisible();
@@ -131,7 +137,7 @@ export async function createGame(page, gameId, password = '') {
  */
 export async function addPlayer(page, name, color) {
   const dialog = await typePlayerName(page, name);
-  await dialog.locator('input[type="color"]').fill(color);
+  await dialog.getByLabel(PLAYER_COLOR_LABEL, { exact: true }).fill(color);
   // The click waits for OK to be enabled, i.e. for the name and color to pass validation.
   await okButton(dialog).click();
 
@@ -150,7 +156,7 @@ export async function typePlayerName(page, name) {
   await page.getByRole('button', { name: ADD_PLAYER_BUTTON }).click();
   const dialog = page.getByRole('dialog', { name: 'ADD', exact: true });
   await expect(dialog).toBeVisible();
-  await dialog.getByPlaceholder(/^Player name/).fill(name);
+  await dialog.getByLabel('Player name', { exact: true }).fill(name);
   return dialog;
 }
 
@@ -276,8 +282,7 @@ export async function callSet(page, pickPlayer) {
     await dialog.getByRole('button', { name: pickPlayer, exact: true }).click();
     await expect(dialog).toBeHidden();
   }
-  // The button turns into "Submit SET" once the player is SUBMITTING, which lifts the overlay
-  // that blocks card clicks.
+  // The button turns into "Submit SET" once the player is SUBMITTING, which enables the cards.
   await expect(page.getByRole('button', { name: SUBMIT_SET_BUTTON, exact: true })).toBeVisible();
 }
 
@@ -291,16 +296,15 @@ export async function selectCards(page, ids) {
   for (const id of ids) {
     const card = page.locator(`#${CARD_ID_PREFIX}${id}`);
     await card.click();
-    await expect(card).toHaveClass(/\bborder-info\b/);
+    await expect(card).toHaveAttribute('aria-pressed', 'true');
   }
 }
 
 /**
  * Asks for a hint, calls SET and selects the hinted cards, ready for "Submit SET".
  *
- * HINT auto-selects a valid set of 3 cards (shown with the "border-warning" class), but clicking
- * "SET!" resets that selection first (see TurnControl's "untoggle-request" flow) -- so the hinted
- * cards have to be re-clicked afterwards to actually mark them for submission.
+ * HINT only highlights a valid SET (the "border-warning" class), and "SET!" clears that highlight:
+ * the hinted cards still have to be picked for submission.
  *
  * @param {import('@playwright/test').Page} page - The app page.
  * @param {string | undefined} pickPlayer - The player calling SET, as for callSet().

@@ -18,13 +18,19 @@ import {
   SUBMIT_SET_BUTTON,
 } from './helpers.mjs';
 
-/** The submit deadline, in milliseconds (Timers.vue arms it with this config value). */
+/** The submit deadline, in milliseconds (stores/game.js arms it with this config value). */
 const SUBMIT_DEADLINE_MS = TEST_CONFIG.SUBMIT_TIMEOUT_SECONDS * 1000;
 /**
  * How far the fake clock jumps to pass the deadline: a second past it, any margin works since the
  * deadline is a single timeout.
  */
 const PAST_SUBMIT_DEADLINE_MS = SUBMIT_DEADLINE_MS + 1000;
+/**
+ * How close to the deadline a late-but-in-time Submit is clicked, and how far past it the slow
+ * round trip then carries: well under assets/api.js's API_TIMEOUT_MS, which the fake clock also
+ * drives, so the call itself doesn't time out.
+ */
+const DEADLINE_MARGIN_MS = 2000;
 /** The only player of each game here, so SET! picks them without asking. */
 const PLAYER = 'Eve';
 
@@ -63,9 +69,10 @@ test('a set sent in time is not penalised when its round trip outlasts the deadl
   // A slow link: the deadline passes while submit_set is still on its way.
   await page.route(isApi('submit_set'), async (route) => {
     sentCards = JSON.parse(route.request().postData()).set;
-    await page.clock.fastForward(PAST_SUBMIT_DEADLINE_MS);
+    await page.clock.fastForward(2 * DEADLINE_MARGIN_MS);
     await route.continue();
   });
+  await page.clock.fastForward(SUBMIT_DEADLINE_MS - DEADLINE_MARGIN_MS);
   await page.getByRole('button', { name: SUBMIT_SET_BUTTON, exact: true }).click();
 
   await openPlayerDetails(page, PLAYER);

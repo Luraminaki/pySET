@@ -13,6 +13,7 @@ natively or via Docker/Rancher.
     - [Node.js](#nodejs)
     - [Python 3](#python-3)
   - [BUILD GUIDE (WebUI - Front)](#build-guide-webui---front)
+    - [Frontend development](#frontend-development)
   - [INSTALL AND START GUIDE (Server - Back)](#install-and-start-guide-server---back)
     - [Development tools](#development-tools)
     - [Configuration](#configuration)
@@ -110,6 +111,29 @@ cd ..
 
 npm 11 and later may warn that esbuild's install script is not allowed (npm 12 skips it): the build
 doesn't need it, since esbuild runs from its platform package (`@esbuild/<os>-<arch>`).
+
+### Frontend development
+
+The frontend always calls its API on its own origin (`/api/...`). The built site gets it from the
+server that serves it; in development, `npm run dev` serves the app on `http://localhost:3000` and
+its dev server forwards `/api` to the backend on `http://localhost:10000` (`nitro.devProxy` in
+`flask/nuxt.config.ts`). So start the backend first (see [Running the server](#running-the-server)),
+then, from `flask/`:
+
+```sh
+npm run dev
+```
+
+Before committing frontend changes, from `flask/`:
+
+```sh
+npm run lint        # ESLint, Nuxt's recommended rules (npm run lint:fix fixes what it can)
+npm run test:unit   # node --test unit tests of the plain modules (tests/unit/)
+```
+
+The GitHub workflow `.github/workflows/frontend-ci.yml` runs `npm ci`, the lint, the unit tests and
+`npm run generate` on Node 24 for every change under `flask/`; it doesn't run the end-to-end tests
+(see [Testing](#testing-webui---front)), which need browsers and the backend.
 
 ## INSTALL AND START GUIDE (Server - Back)
 
@@ -341,9 +365,9 @@ never truncated.
 
 **Other paths.** Any other path under `/api/` gets HTTP 404 with `NOT_FOUND` in the same JSON
 shape; any unknown page gets the frontend's 404 page with an HTTP 404. Cross-origin calls are only
-allowed from `localhost`, `127.0.0.1`, `0.0.0.0` and `[::1]` origins (any port), for the Nuxt dev
-server; the built
-frontend is served by the server itself, from the same origin, and needs none.
+allowed from `localhost`, `127.0.0.1`, `0.0.0.0` and `[::1]` origins (any port). The frontend itself
+needs none: the built site is served from the server's own origin, and the Nuxt dev server proxies
+`/api` to the backend (see [Frontend development](#frontend-development)).
 
 ## TESTING (WebUI - Front)
 
@@ -352,7 +376,8 @@ The frontend has a [Playwright](https://playwright.dev/) end-to-end test suite u
 add/remove players, start, hint, submit a set, penalties and the submit deadline, score history,
 soft/hard reset, input limits, a game lost by the backend). It needs
 the Python backend set up (see [above](#install-and-start-guide-server---back)) since Playwright
-starts both the Nuxt dev server and the backend itself for the run - against `config.test.json` at
+starts both the Nuxt dev server (whose `/api` proxy reaches that backend) and the backend itself
+for the run - against `config.test.json` at
 the repo root (same shape as `config.json`, just with a much higher `MAX_SESSIONS` so a full test
 run never hits the session cap, and an admin `secret` the tests use to wipe the sessions), so it
 never collides with a real game you already have open. Don't export `PYSET_ADMIN_SECRET` or
@@ -381,8 +406,12 @@ Docker, with Node 24.18 and Python 3.12.10:
 
 | Setting       | Value                                                                   |
 |---------------|-------------------------------------------------------------------------|
-| Build command | `pip install -U .; cd flask; npm install; npm run generate; cd ..`      |
+| Build command | `pip install -U . && cd flask && npm ci && npm run generate && cd ..`  |
 | Start command | `gunicorn -c gunicorn/render_app.py`                                    |
+
+The steps are chained with `&&` so a failed install or build fails the deploy (Render then keeps
+the previous version live); with `;` the command's status would be the last `cd ..`'s, and a
+broken build would be deployed. `npm ci` installs exactly `flask/package-lock.json`'s versions.
 
 `gunicorn/render_app.py` is the production config. Set the admin secret, if you want one, as a
 `PYSET_ADMIN_SECRET` environment variable of the service (a `.env` file would have to sit in

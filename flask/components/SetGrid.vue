@@ -1,62 +1,55 @@
 <template>
-
-  <div class="is-flex">
-    <p>Drawing pile: {{ store.drawPile }} {{ store.drawPile > 1 ? "cards" : "card" }}</p>
-    <p>{{ store.hintsRequested > 1 ? "Hints" : "Hint" }} requested: {{ store.hintsRequested }}</p>
+  <div class="d-flex justify-content-around">
+    <p>Drawing pile: {{ game.drawPile }} {{ game.drawPile > 1 ? "cards" : "card" }}</p>
+    <p>{{ game.hintsRequested > 1 ? "Hints" : "Hint" }} requested: {{ game.hintsRequested }}</p>
   </div>
 
-  <Timers/>
+  <TurnTimers />
 
   <!-- GRID -->
-  <BOverlay class="mt-3"
-            :show="showGrid"
-            no-spinner
-            variant="secondary" opacity="1" blur="5px">
-    <BOverlay :show="!allowPlayerGridClick"
-              no-spinner
-              variant="transparent" opacity="0">
-      <BRow v-for="(row, index) in store.grid" :key="index">
-        <BCol v-for="card in row" :key="card">
-          <SetCard :card="card"/>
+  <BOverlay
+    class="mt-3"
+    :show="hideGrid"
+    no-spinner
+    variant="secondary"
+    opacity="1"
+    blur="5px"
+  >
+    <BOverlay
+      :show="!game.canPickCards"
+      no-spinner
+      variant="transparent"
+      opacity="0"
+    >
+      <BRow
+        v-for="(row, index) in game.grid"
+        :key="index"
+      >
+        <BCol
+          v-for="card in row"
+          :key="card"
+        >
+          <SetCard :card="card" />
         </BCol>
       </BRow>
     </BOverlay>
   </BOverlay>
   <!-- /GRID -->
 
-  <TurnControl/>
-
+  <TurnControl />
 </template>
 
 <script setup>
-import { computed, onMounted } from "vue";
-import { useGameStore } from "~/stores/game.js";
-import { GameStates, PlayerStates } from "~/assets/states.js";
+import { computed, onMounted } from 'vue';
+import { useGameStore } from '~/stores/game.js';
+import { GameStates } from '~/assets/states.js';
 
-// ##################
-// #####  VARS  #####
-// ##################
+const game = useGameStore();
 
-const store = useGameStore();
-
-// Control variables
-const showGrid = computed(() => (store.gameState == GameStates.PAUSED.name ||
-                                 store.gameState == GameStates.NEW.name));
-const allowPlayerGridClick = computed(() => (store.playerState == PlayerStates.SUBMITTING.name))
-
-// ##################
-// #####  NUXT  #####
-// ##################
+const hideGrid = computed(() => (game.gameState === GameStates.PAUSED.name ||
+                                 game.gameState === GameStates.NEW.name));
 
 onMounted(async () => {
-  await store.loadGame(true);
+  await game.loadGame(true);
 });
 </script>
-
-<style scoped>
-.is-flex {
-  display: flex;
-  flex-direction: row;
-  justify-content: space-around;
-}
-</style>

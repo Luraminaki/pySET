@@ -6,7 +6,10 @@
  */
 import { readFileSync } from 'node:fs';
 
-/** Backend origin: the port the frontend's route() targets on a local host (assets/helpers.js). */
+/**
+ * Backend origin. The page reaches it through the Nuxt dev server's /api proxy (nuxt.config.ts);
+ * the tests call it directly, as another client would.
+ */
 export const BACKEND_URL = 'http://localhost:10000';
 
 /** Configuration file the backend runs with during the e2e run, relative to the repo root. */

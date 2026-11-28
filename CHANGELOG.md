@@ -9,6 +9,29 @@ from package metadata at runtime.
 
 ## Unreleased
 
+- Error messages are plain words ("Wrong game password", "The server is
+  full, try again later", "You are still under penalty"...) instead of
+  "Request failed: <CODE>"; an unknown code is still shown as it is. An
+  answer that isn't the server's JSON (e.g. the host's 502 page while the
+  server restarts) and a call taking over 10 s are reported as such.
+- When the server can't send its config at startup, the app says so instead
+  of running on built-in limits that no longer matched the server's.
+- The frontend calls its API on its own origin only: `npm run dev` now
+  proxies `/api` to the backend on `:10000`, instead of the page guessing
+  the backend's address from its host name.
+- Accessibility: cards are buttons named by their features ("three solid
+  red diamonds") that report their selection, form inputs and progress bars
+  have labels, the delete button names its player, and the color swatch is
+  no longer an empty button.
+- Frontend tooling: ESLint (`npm run lint`, Nuxt's recommended rules),
+  `node --test` unit tests (`npm run test:unit`) and a GitHub workflow
+  (`frontend-ci.yml`) that lints, tests and builds the frontend on Node 24.
+  `npm run preview` is gone: it can't reach the API (the dev proxy only runs
+  in `npm run dev`); Flask or gunicorn serving `flask/dist` is the real preview.
+- Deployment: the documented Render build command chains its steps with `&&`
+  (a failed step used to be hidden by the final `cd ..`) and uses `npm ci`.
+- `.dockerignore` also leaves out `flask/node_modules`, `flask/.nuxt` and
+  `flask/dist`.
 - Frontend fixes:
   - A wrong set is penalised once, by the server: the score no longer shows
     two calls and two failed sets, and the penalty no longer restarts.

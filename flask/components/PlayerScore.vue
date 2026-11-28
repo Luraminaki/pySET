@@ -1,97 +1,86 @@
 <template>
-
-  <b-accordion>
-    <b-accordion-item v-for="playersStat in store.playersStats" :key="playersStat.name" :title="playersStat.name">
-      <li>
-        <p>Player Color: <BButton :style="`background-color: ${playersStat.color}`"></BButton></p>
-      </li>
-      <li>
-        <p>Type: {{ playersStat.is_ai ? "AI" : "Human" }}</p>
-      </li>
-      <!-- TODO(dead?): AI players can't be added through the API yet; `difficulty` is a string, null for a human. -->
-      <li v-if="playersStat.is_ai">
-        <p>Difficulty: {{ playersStat.difficulty?.toUpperCase() }}</p>
-      </li>
-      <li>
-        <p>Valid {{ playersStat.number_valid_sets > 1 ? 'submits' : 'submit' }}: {{ playersStat.number_valid_sets }}</p>
-      </li>
-      <li>
-        <p>Failed {{ playersStat.number_invalid_sets > 1 ? 'submits' : 'submit' }}: {{ playersStat.number_invalid_sets }}</p>
-      </li>
-      <li>
-        <p>Average submit time: {{ playersStat.average_answers_time }} seconds</p>
-      </li>
-      <li v-if="playersStat.number_valid_sets > 0">
-        <ScoreDetails :playersStat="playersStat"/>
-      </li>
-      <li v-if="showRemove">
-        <p>
-          <BButton @click="prepareRemove(playersStat.name)" :disabled="disableRemove" size="sm" variant="warning">
-            <p class="mdi mdi-trash-can" aria-hidden="true" style="margin-bottom: 0px;">DELETE PLAYER</p>
+  <BAccordion>
+    <BAccordionItem
+      v-for="player in game.playersStats"
+      :key="player.name"
+      :title="player.name"
+    >
+      <ul>
+        <li>
+          Player color:
+          <span
+            class="swatch"
+            role="img"
+            :aria-label="`Color ${player.color}`"
+            :style="`background-color: ${player.color}`"
+          />
+        </li>
+        <li>Type: {{ player.is_ai ? "AI" : "Human" }}</li>
+        <!-- TODO(dead?): AI players can't be added through the API yet; `difficulty` is a string, null for a human. -->
+        <li v-if="player.is_ai">
+          Difficulty: {{ player.difficulty?.toUpperCase() }}
+        </li>
+        <li>Valid {{ player.number_valid_sets > 1 ? 'submits' : 'submit' }}: {{ player.number_valid_sets }}</li>
+        <li>Failed {{ player.number_invalid_sets > 1 ? 'submits' : 'submit' }}: {{ player.number_invalid_sets }}</li>
+        <li>Average submit time: {{ player.average_answers_time }} seconds</li>
+        <li v-if="player.number_valid_sets > 0">
+          <ScoreDetails :players-stat="player" />
+        </li>
+        <li v-if="showRemove">
+          <BButton
+            :disabled="disableRemove"
+            size="sm"
+            variant="warning"
+            :aria-label="`Delete player ${player.name}`"
+            @click="askRemove(player.name)"
+          >
+            <i
+              class="mdi mdi-trash-can"
+              aria-hidden="true"
+            />
+            DELETE PLAYER
           </BButton>
-        </p>
-      </li>
-    </b-accordion-item>
-  </b-accordion>
+        </li>
+      </ul>
+    </BAccordionItem>
+  </BAccordion>
 
-  <b-modal v-model="modalPlayerUpdate.do"
-           :title="modalPlayerUpdate.modalTitle"
-           @ok="updatePlayersStats()"
-           @cancel="modalPlayerUpdate.do = false;"
-           @close="modalPlayerUpdate.do = false">{{ modalPlayerUpdate.modalMessage }}
-  </b-modal>
-
+  <BModal
+    v-model="showRemovePlayer"
+    title="REMOVE"
+    @ok="game.removePlayer(playerToRemove)"
+  >
+    Remove player {{ playerToRemove }}?
+  </BModal>
 </template>
 
 <script setup>
-import { ref, computed } from "vue";
-import { useGameStore } from "~/stores/game.js";
-import { GameStates, PlayerStates } from "~/assets/states.js";
+import { computed, ref } from 'vue';
+import { useGameStore } from '~/stores/game.js';
+import { GameStates, PlayerStates } from '~/assets/states.js';
 
-// ##################
-// #####  VARS  #####
-// ##################
+const game = useGameStore();
 
-const store = useGameStore();
+const showRemovePlayer = ref(false);
+const playerToRemove = ref('');
 
-const modalPlayerUpdate = ref({ do: false, modalTitle: '', modalMessage: '', action: '', player: { name: '' } });
+const showRemove = computed(() => (game.gameState === GameStates.NEW.name));
+const disableRemove = computed(() => (game.playersStats.length === 0 ||
+                                      game.gameState !== GameStates.NEW.name ||
+                                      game.playerState === PlayerStates.LOCKED.name));
 
-const showRemove = computed(() => (store.gameState == GameStates.NEW.name));
-const disableRemove = computed(() => (store.playersStats.length == 0 ||
-                                      store.gameState != GameStates.NEW.name ||
-                                      store.playerState == PlayerStates.LOCKED.name));
-
-// ###################
-// #####  FUNCS  #####
-// ###################
-
-const resetValues = () => {
-  modalPlayerUpdate.value.do = false;
-  modalPlayerUpdate.value.modalMessage = '';
-  modalPlayerUpdate.value.modalTitle = '';
-  modalPlayerUpdate.value.action = '';
-  modalPlayerUpdate.value.player.name = '';
-};
-
-const prepareRemove = (playerName) => {
-  modalPlayerUpdate.value.action = 'remove';
-  modalPlayerUpdate.value.modalMessage = `Remove player ${playerName}?`;
-  modalPlayerUpdate.value.modalTitle = modalPlayerUpdate.value.action.toUpperCase();
-  modalPlayerUpdate.value.player.name = playerName;
-  modalPlayerUpdate.value.do = true;
-};
-
-// ###################
-// ###  WebAppAPI  ###
-// ###################
-
-const updatePlayersStats = async () => {
-  modalPlayerUpdate.value.do = false;
-
-  const resp = await store.removePlayer(modalPlayerUpdate.value.player.name);
-
-  resetValues();
-
-  return resp;
+const askRemove = (playerName) => {
+  playerToRemove.value = playerName;
+  showRemovePlayer.value = true;
 };
 </script>
+
+<style scoped>
+.swatch {
+  display: inline-block;
+  width: 2rem;
+  height: 1rem;
+  vertical-align: middle;
+  border: 1px solid var(--bs-border-color);
+}
+</style>

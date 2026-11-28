@@ -9,6 +9,9 @@ import {
   createGame,
   createJoinDialog,
   okButton,
+  GAME_ID_LABEL,
+  GAME_PASSWORD_LABEL,
+  PLAYER_COLOR_LABEL,
   openApp,
   submitCreateJoin,
   typePlayerName,
@@ -26,7 +29,7 @@ test('the game id is checked once trimmed', async ({ page }) => {
   await openApp(page);
   const dialog = createJoinDialog(page);
 
-  await dialog.getByPlaceholder(/^Game ID/).fill(PADDED_SHORT_TEXT);
+  await dialog.getByLabel(GAME_ID_LABEL, { exact: true }).fill(PADDED_SHORT_TEXT);
 
   await expect(dialog.getByRole('button', { name: 'CREATE / JOIN', exact: true })).toBeDisabled();
 });
@@ -45,7 +48,7 @@ test('the game id and secret are sent trimmed', async ({ page }) => {
 test('a game secret stops at SESSION_NAME_MAX_CHARS', async ({ page }) => {
   const maxChars = TEST_CONFIG.SESSION_NAME_MAX_CHARS;
   await openApp(page);
-  const secretInput = createJoinDialog(page).getByPlaceholder(/^Password \(/);
+  const secretInput = createJoinDialog(page).getByLabel(GAME_PASSWORD_LABEL, { exact: true });
 
   await secretInput.fill('s'.repeat(maxChars + 1));
 
@@ -68,7 +71,7 @@ test('a player name differing only by trailing spaces is a duplicate', async ({ 
 
   const dialog = await typePlayerName(page, `Alice${PADDING}`);
   // A free color: only the name may disable OK.
-  await dialog.locator('input[type="color"]').fill('#00ff00');
+  await dialog.getByLabel(PLAYER_COLOR_LABEL, { exact: true }).fill('#00ff00');
 
   await expect(okButton(dialog)).toBeDisabled();
 });

@@ -1,478 +1,285 @@
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
-import {
-  initSetGame,
-  getRunningGames,
-  changeGameState as changeGameStateApi,
-  getGameState,
-  getGame,
-  resetGame as resetGameApi,
-  submitSet as submitSetApi,
-  sendPenalty,
-  getHints,
-  getPlayersInfos,
-  removePlayer as removePlayerApi,
-  addPlayer as addPlayerApi,
-} from '~/assets/webAppAPI.js';
-import { initConfig } from '~/assets/helpers.js';
 import { GameStates, PlayerStates } from '~/assets/states.js';
+import { useAppStore } from '~/stores/app.js';
 
-/**
- * Shortest game id the Create/Join form accepts. A client-side rule only: the backend takes any
- * non-empty id (after stripping it).
- */
-export const GAME_ID_MIN_CHARS = 3;
-/** Error code of every game call once the backend has lost the game (a restart, or its TTL). */
-const LOST_GAME_ERROR = 'GAME_ID_DOES_NOT_EXIST';
-/** Frontend-only error code of a game call skipped because no game is joined any more. */
-const NO_GAME_JOINED = 'NO_GAME_JOINED';
+/** Cards in a SET: the most a player may select. */
+export const SET_SIZE = 3;
 /**
  * submit_set refusals after which the board shown is stale: its cards are gone, or the game no
  * longer runs (e.g. another client paused it).
  */
 const SUBMIT_REFUSALS_RELOADING_GAME = ['CARDS_NOT_FOUND', 'NOT_ALLOWED'];
+/** How often the submit bar counts down, in milliseconds. */
+const SUBMIT_TICK_MS = 500;
 
+// The joined game as this player sees it: its state, players and board, and the turn being played
+// (cards selected, the player submitting, the submit deadline, penalties).
 export const useGameStore = defineStore('game', () => {
-  // ##################
-  // #####  APP   #####
-  // ##################
-
-  // Empty until get_config answers (seconds on a cold start): the layout hides it meanwhile.
-  const version = ref('');
-  const config = ref({});
-
-  const modalGenericMessage = ref({ triggerModal: false, modalTitle: '', modalMessage: '' });
-
-  function showMessage(title, message) {
-    modalGenericMessage.value = { triggerModal: true, modalTitle: title, modalMessage: message };
-  }
-
-  function clearMessage() {
-    modalGenericMessage.value = { triggerModal: false, modalTitle: '', modalMessage: '' };
-  }
-
-  const THEME_STORAGE_KEY = 'pyset-theme';
-  const theme = ref('light');
-
-  function applyTheme(newTheme) {
-    theme.value = newTheme;
-    document.documentElement.setAttribute('data-bs-theme', newTheme);
-  }
-
-  // Defaults to the OS/browser preference. Until the user explicitly toggles (see toggleTheme),
-  // no choice is stored, so the app keeps following the system preference live -- e.g. the OS
-  // switching to dark mode at sunset -- rather than freezing on whatever it resolved to at load.
-  function initTheme() {
-    const stored = localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored) {
-      applyTheme(stored);
-      return;
-    }
-
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    applyTheme(media.matches ? 'dark' : 'light');
-    media.addEventListener('change', (event) => {
-      if (!localStorage.getItem(THEME_STORAGE_KEY)) {
-        applyTheme(event.matches ? 'dark' : 'light');
-      }
-    });
-  }
-
-  function toggleTheme() {
-    const newTheme = theme.value == 'dark' ? 'light' : 'dark';
-    applyTheme(newTheme);
-    localStorage.setItem(THEME_STORAGE_KEY, newTheme);
-  }
-
-  const games = ref([]);
-  // Null until the game list is loaded, so the game count never shows a made-up limit.
-  const maxGames = ref(null);
-  // Shown in the Create/Join dialog after the backend lost the game the player was in.
-  const lostGameNotice = ref('');
-
-  async function loadConfig() {
-    config.value = await initConfig();
-  }
-
-  async function refreshGames() {
-    const resp = await getRunningGames(modalGenericMessage);
-    if (!resp.status) {
-      return { status: false };
-    }
-
-    games.value = resp.content.games;
-    return { status: true };
-  }
-
-  async function checkBackend() {
-    // initConfig falls back to defaults without a version when get_config fails.
-    if (!config.value.version) {
-      console.error('get_config failed: no config from the backend');
-      return { status: false };
-    }
-
-    version.value = config.value.version;
-
-    const resp = await refreshGames();
-    if (resp.status) {
-      maxGames.value = config.value.MAX_SESSIONS;
-    }
-    return resp;
-  }
-
-  // ##################
-  // #####  GAME  #####
-  // ##################
-
-  const gameID = ref('');
-  const gameSecret = ref('');
-  const gameAuth = computed(() => ({ gameID: gameID.value, gameSecret: gameSecret.value }));
-  // The backend strips the id and the secret, then rejects (never truncates) an over-long one.
-  const validGameID = computed(() => {
-    const length = gameID.value.trim().length;
-    return length >= GAME_ID_MIN_CHARS && length <= config.value.SESSION_NAME_MAX_CHARS;
-  });
-  const validGameSecret = computed(() => (gameSecret.value.trim().length <= config.value.SESSION_NAME_MAX_CHARS));
-
-  const firstLaunch = ref(true);
+  const app = useAppStore();
 
   const gameState = ref(GameStates.NEW.name);
-  const playerState = ref(PlayerStates.UPDATE.name);
+  const playerState = ref(PlayerStates.IDLE.name);
   const playersStats = ref([]);
 
   const grid = ref([[]]);
   const drawPile = ref(0);
   const hintsRequested = ref(0);
-  const validAmountSelectedCards = computed(() => (grid.value[0].length));
-
-  // `cards` holds the latest hint's cards, shown by every SetCard when hintsRequested changes;
-  // `event` signals "untoggle-request" (deselect everything) -- consumed the same way the old
-  // cardsEvent prop was.
-  const cardsEvent = ref({ cards: [], event: '' });
-  const resetToggleCounter = ref(0);
+  const hintedCards = ref([]);
   const selectedCards = ref([]);
 
   const selectedPlayer = ref('');
-  // One-shot signal to Timers.vue: show this player's penalty (bar and notice), already applied.
-  const penalisedPlayer = ref('');
+  // The latest penalty to show (bar and notice), already applied by the backend. A new object per
+  // penalty, so the same player penalised twice in a row is still a change.
+  const penaltyEvent = ref(null);
+  let penaltyCount = 0;
 
-  // Back to the Create/Join screen, without a game.
-  function leaveGame() {
-    firstLaunch.value = true;
-    gameID.value = '';
-    gameSecret.value = '';
-  }
+  // Seconds left to the submitting player, counted down from SUBMIT_TIMEOUT_SECONDS; null outside
+  // a submit turn.
+  const submitSecondsLeft = ref(null);
+  let submitDeadline = null;
+  let submitTicker = null;
 
-  async function leaveLostGame() {
-    const lostGameID = gameID.value;
-    // Replaces the "Request failed" message the API layer just raised for the call.
-    clearMessage();
-    leaveGame();
-    lostGameNotice.value = `Game ${lostGameID} expired or the server restarted: create or join a game.`;
-    await refreshGames();
-  }
-
-  // Calls a game API with the game's credentials, and leaves the game if the backend lost it.
-  // Once it is left, calls still chained from before are skipped instead of hitting the backend
-  // with an empty game id.
-  async function callGameApi(apiCall, params = {}) {
-    if (gameID.value == '') {
-      return { status: false, content: { error: NO_GAME_JOINED } };
-    }
-
-    const resp = await apiCall(modalGenericMessage, { ...gameAuth.value, ...params });
-    if (!resp.status && resp.content.error == LOST_GAME_ERROR) {
-      await leaveLostGame();
-    }
-    return resp;
-  }
-
-  async function getCurrentGameState() {
-    const resp = await callGameApi(getGameState);
-    if (!resp.status) {
-      return { status: resp.status, gameState: GameStates.UNDEFINED.name };
-    }
-    return { status: true, gameState: GameStates[resp.content.game_state].name };
-  }
-
-  async function refreshPlayersStats() {
-    const resp = await callGameApi(getPlayersInfos);
-    if (!resp.status) {
-      playerState.value = PlayerStates.LOCKED.name;
-      playersStats.value = [];
-      return { status: false };
-    }
-    playerState.value = PlayerStates.IDLE.name;
-    playersStats.value = resp.content.players_stats;
-    return { status: true };
-  }
-
-  // Mirrors the previous "bubble an update-player-state/update-game-state event up to whoever
-  // owns the state" handlers: UPDATE means "go refresh from the backend", anything else is a
-  // direct assignment. The old handlers each did `await sleep(300)` here ("Mandatory to avoid
-  // VUE crashes") -- that guarded against races in the old 3-4-level prop-drilling + bubbled-
-  // watcher architecture, which no longer exists now that everything reads/writes the store
-  // directly. Manually exercised the "quick double penalty" / "fast submit" sequences the delay
-  // used to paper over (dev server and a production build) with no console/Vue errors, but this
-  // isn't backed by a committed regression test -- worth adding one if this ever regresses.
-  async function setPlayerState(newPlayerState) {
-    if (newPlayerState == PlayerStates.UPDATE.name) {
-      await refreshPlayersStats();
-      return;
-    }
-    playerState.value = newPlayerState;
-  }
-
-  async function setGameState(newGameState) {
-    if (newGameState == GameStates.ENDED.name) {
-      showMessage('Game Over', 'No SET left to be found. Press RESET to play again.');
+  function setGameState(newGameState) {
+    if (newGameState === GameStates.ENDED.name) {
+      app.showMessage('Game Over', 'No SET left to be found. Press RESET to play again.');
     }
     gameState.value = newGameState;
   }
 
-  // Previously a watch on the gameState *prop* inside SetGrid.vue -- RESET/UPDATE are signal
-  // values (not just display state), meaning "go reload the grid from the backend". Centralized
-  // here since grid/drawPile are now store state rather than something only SetGrid owned.
-  watch(gameState, async (newValue) => {
-    if (newValue == GameStates.RESET.name) {
-      await loadGame(true);
-    }
-    else if (newValue == GameStates.UPDATE.name) {
-      await loadGame(false);
-    }
-  });
+  function applyPlayersStats(content) {
+    playerState.value = PlayerStates.IDLE.name;
+    playersStats.value = content.players_stats;
+  }
 
+  async function refreshPlayersStats() {
+    const resp = await app.callGameApi('get_players_infos', 'Fetching players data');
+    if (!resp.status) {
+      playerState.value = PlayerStates.LOCKED.name;
+      playersStats.value = [];
+      return resp;
+    }
+    applyPlayersStats(resp.content);
+    return resp;
+  }
+
+  // The game only counts as joined once its state and players are known: until then, calls carry
+  // the form's credentials, and a failure leaves the player on the Create/Join screen.
   async function createOrJoinGame(formGameID, formGameSecret) {
-    gameID.value = formGameID.trim();
-    gameSecret.value = formGameSecret.trim();
+    const auth = { gameID: formGameID.trim(), gameSecret: formGameSecret.trim() };
 
-    const respInit = await initSetGame(modalGenericMessage, { ...gameAuth.value });
+    const respInit = await app.request('init_set_game', 'Init SET!', auth);
     if (!respInit.status) {
-      leaveGame();
-      return { status: false };
+      return respInit;
+    }
+    const respGameState = await app.request('get_game_state', 'Checking game status', auth);
+    if (!respGameState.status) {
+      return respGameState;
+    }
+    const respStats = await app.request('get_players_infos', 'Fetching players data', auth);
+    if (!respStats.status) {
+      return respStats;
     }
 
-    const respGameState = await getCurrentGameState();
-    gameState.value = respGameState.gameState;
-    const respStats = await refreshPlayersStats();
-
-    if (!respGameState.status || !respStats.status) {
-      leaveGame();
-      return { status: false };
-    }
-
-    firstLaunch.value = false;
-    lostGameNotice.value = '';
-
-    return await refreshGames();
+    gameState.value = GameStates[respGameState.content.game_state].name;
+    applyPlayersStats(respStats.content);
+    app.enterGame(auth.gameID, auth.gameSecret);
+    return await app.refreshGames();
   }
 
   async function addPlayer(name, color) {
-    const resp = await callGameApi(addPlayerApi, { name, color });
-    if (!resp.status) {
-      return { status: false };
+    const resp = await app.callGameApi('add_player', 'Adding player', { name, color });
+    if (resp.status) {
+      await refreshPlayersStats();
     }
-    await setPlayerState(PlayerStates.UPDATE.name);
-    return { status: true };
+    return resp;
   }
 
   async function removePlayer(name) {
-    const resp = await callGameApi(removePlayerApi, { name });
-    if (!resp.status) {
-      return { status: false };
+    const resp = await app.callGameApi('remove_player', 'Deleting player', { name });
+    if (resp.status) {
+      await refreshPlayersStats();
     }
-    await setPlayerState(PlayerStates.UPDATE.name);
-    return { status: true };
+    return resp;
+  }
+
+  function clearCards() {
+    hintedCards.value = [];
+    selectedCards.value = [];
   }
 
   async function loadGame(reload = false) {
-    cardsEvent.value.cards = [];
-    selectedCards.value = [];
-
+    clearCards();
     if (reload) {
       hintsRequested.value = 0;
       grid.value = [[]];
       drawPile.value = 0;
     }
 
-    const resp = await callGameApi(getGame);
+    const resp = await app.callGameApi('get_game', 'Fetching game data');
     if (!resp.status) {
-      await setGameState(GameStates.UNDEFINED.name);
-      return { status: false };
+      setGameState(GameStates.UNDEFINED.name);
+      return resp;
     }
 
     grid.value = resp.content.grid;
     drawPile.value = resp.content.draw_pile;
-    await setGameState(GameStates[resp.content.game_state].name);
-
-    return { status: true };
+    setGameState(GameStates[resp.content.game_state].name);
+    return resp;
   }
 
   async function startOrPauseGame() {
-    const enablePause = gameState.value == GameStates.RUNNING.name;
-    const resp = await callGameApi(changeGameStateApi, { enablePause });
-    if (!resp.status) {
-      return { status: false };
+    const enablePause = gameState.value === GameStates.RUNNING.name;
+    const resp = await app.callGameApi('change_game_state', 'Starting / Resuming / Pausing game', { enablePause });
+    if (resp.status) {
+      setGameState(GameStates[resp.content.game_state].name);
     }
-    await setGameState(GameStates[resp.content.game_state].name);
-    return { status: true };
+    return resp;
   }
 
   async function resetGame(hard) {
-    const resp = await callGameApi(resetGameApi, { hard });
-    if (!resp.status) {
-      return { status: false };
+    const resp = await app.callGameApi('reset_game', 'Resetting game', { hard });
+    if (resp.status) {
+      await Promise.all([loadGame(true), refreshPlayersStats()]);
     }
-    await setGameState(GameStates.RESET.name);
-    await setPlayerState(PlayerStates.UPDATE.name);
-    return { status: true };
+    return resp;
   }
 
+  // A hint replaces the selection, the previous hint's included.
   async function requestHint() {
-    const resp = await callGameApi(getHints);
+    const resp = await app.callGameApi('get_hints', 'Fetching hints');
     if (!resp.status) {
-      return { status: false };
+      return resp;
     }
 
-    const random = Math.floor(Math.random() * resp.content.sets.length);
-    const newHintedCards = resp.content.sets[random];
-
-    // A hint replaces the selection, the previous hint's included. Each SetCard shows the new
-    // one when hintsRequested changes: a counter, so a second hint in a row is still a change.
+    const sets = resp.content.sets;
     selectedCards.value = [];
-    cardsEvent.value.cards = [...newHintedCards];
+    hintedCards.value = [...sets[Math.floor(Math.random() * sets.length)]];
     hintsRequested.value = hintsRequested.value + 1;
-
-    return { status: true };
+    return resp;
   }
 
-  // Deselects every card (fires before showing the "pick a player"/submitting flow), mirroring
-  // the previous 'untoggle-request' signal. Each SetCard reports back via toggleCard() below,
-  // which is what actually clears cardsEvent once every card has responded.
-  function untoggleAllCards() {
-    cardsEvent.value.event = 'untoggle-request';
-  }
+  const canPickCards = computed(() => (playerState.value === PlayerStates.SUBMITTING.name && selectedPlayer.value !== ''));
 
-  function checkResetCount() {
-    const cards = grid.value.flat();
-    if (cards.length != 0 && cards.length == resetToggleCounter.value) {
-      cardsEvent.value.event = '';
-      cardsEvent.value.cards = [];
-      resetToggleCounter.value = 0;
+  function toggleCard(card) {
+    if (!canPickCards.value) {
+      return;
+    }
+    const index = selectedCards.value.indexOf(card);
+    if (index > -1) {
+      selectedCards.value.splice(index, 1);
+    }
+    else if (selectedCards.value.length < SET_SIZE) {
+      selectedCards.value.push(card);
     }
   }
 
-  function toggleCard(card, action) {
-    if (action == 'remove') {
-      const index = selectedCards.value.indexOf(card);
-      if (index > -1) {
-        selectedCards.value.splice(index, 1);
-      }
-    }
-    else if (action == 'add') {
-      if (selectedCards.value.length < 3) {
-        selectedCards.value.push(card);
-      }
-    }
-
-    if (cardsEvent.value.event == 'untoggle-request') {
-      resetToggleCounter.value = resetToggleCounter.value + 1;
-      checkResetCount();
-    }
+  function stopSubmitClock() {
+    clearTimeout(submitDeadline);
+    clearInterval(submitTicker);
+    submitSecondsLeft.value = null;
   }
+
+  // The player has SUBMIT_TIMEOUT_SECONDS to send a set, else penaliseLateSubmit() runs.
+  function startSubmitClock() {
+    stopSubmitClock();
+    submitSecondsLeft.value = app.config.SUBMIT_TIMEOUT_SECONDS;
+    submitTicker = setInterval(() => {
+      submitSecondsLeft.value = Math.max(0, submitSecondsLeft.value - (SUBMIT_TICK_MS / 1000));
+    }, SUBMIT_TICK_MS);
+    submitDeadline = setTimeout(penaliseLateSubmit, app.config.SUBMIT_TIMEOUT_SECONDS * 1000);
+  }
+
+  // The turn also ends without a submit (e.g. a reset refreshes the players) or with the game.
+  watch(playerState, (newValue, oldValue) => {
+    if (oldValue === PlayerStates.SUBMITTING.name && newValue !== oldValue) {
+      stopSubmitClock();
+    }
+  });
+  watch(() => app.inGame, (inGame) => {
+    if (!inGame) {
+      stopSubmitClock();
+    }
+  });
 
   // Called for the player picked to submit (either the sole human player, auto-selected, or
-  // whoever was clicked in the "select player" modal) -- resumes a paused game first if needed.
+  // whoever was clicked in the "select player" dialog) -- resumes a paused game first if needed.
   async function proceedWithSelectedPlayer(playerName) {
-    if (gameState.value == GameStates.PAUSED.name) {
+    if (gameState.value === GameStates.PAUSED.name) {
       const resp = await startOrPauseGame();
       if (!resp.status) {
-        selectedPlayer.value = '';
-        return { status: false };
+        return resp;
       }
     }
 
     selectedPlayer.value = playerName;
-    await setPlayerState(PlayerStates.SUBMITTING.name);
-
+    playerState.value = PlayerStates.SUBMITTING.name;
+    startSubmitClock();
     return { status: true };
+  }
+
+  function showPenalty(playerName) {
+    penaltyCount += 1;
+    penaltyEvent.value = { playerName, id: penaltyCount };
+  }
+
+  // Ends the submit turn at once: a slow round trip can't let the deadline penalise a set sent in
+  // time, nor the player send it twice.
+  function endSubmitTurn() {
+    stopSubmitClock();
+    selectedPlayer.value = '';
   }
 
   async function submitSet(playerName, cards) {
-    // Clearing the submitting player ends the submit turn: Timers.vue cancels the deadline at
-    // once, so a slow round trip can't let it penalise a set sent in time.
-    selectedPlayer.value = '';
-    untoggleAllCards();
+    endSubmitTurn();
+    clearCards();
 
-    const resp = await callGameApi(submitSetApi, { playerName, set: cards });
-
+    const resp = await app.callGameApi('submit_set', 'Sending SET', { playerName, set: cards });
     if (!resp.status) {
-      if (SUBMIT_REFUSALS_RELOADING_GAME.includes(resp.content.error)) {
-        await setGameState(GameStates.UPDATE.name);
-      }
-      await setPlayerState(PlayerStates.UPDATE.name);
-      return { status: false };
+      await Promise.all([
+        SUBMIT_REFUSALS_RELOADING_GAME.includes(resp.error) ? loadGame(false) : null,
+        refreshPlayersStats(),
+      ]);
+      return resp;
     }
 
-    await setGameState(GameStates.UPDATE.name);
     if (!resp.content.is_valid) {
       // A wrong set: submit_set already penalised the player, it's only shown here.
-      penalisedPlayer.value = playerName;
+      showPenalty(playerName);
     }
-    await setPlayerState(PlayerStates.UPDATE.name);
-
-    return { status: true };
+    await Promise.all([loadGame(false), refreshPlayersStats()]);
+    return resp;
   }
 
-  // Called by Timers.vue when the submitting player lets the deadline pass: no set reached the
-  // backend, so the penalty has to be asked for.
+  // The submitting player let the deadline pass: no set reached the backend, so the penalty has
+  // to be asked for.
   async function penaliseLateSubmit() {
     const playerName = selectedPlayer.value;
-    selectedPlayer.value = '';
-    untoggleAllCards();
+    endSubmitTurn();
+    clearCards();
 
-    const resp = await callGameApi(sendPenalty, { playerName });
+    const resp = await app.callGameApi('apply_penalty', 'Applying penalty', { playerName });
     if (resp.status) {
-      penalisedPlayer.value = playerName;
+      showPenalty(playerName);
     }
     // Ends the submit turn even when the call failed.
-    await setPlayerState(PlayerStates.UPDATE.name);
-
-    return { status: resp.status };
+    await refreshPlayersStats();
+    return resp;
   }
 
   return {
-    version,
-    config,
-    modalGenericMessage,
-    showMessage,
-    clearMessage,
-    theme,
-    initTheme,
-    toggleTheme,
-    games,
-    maxGames,
-    lostGameNotice,
-    loadConfig,
-    checkBackend,
-
-    gameID,
-    gameSecret,
-    gameAuth,
-    validGameID,
-    validGameSecret,
-    firstLaunch,
     gameState,
     playerState,
     playersStats,
     grid,
     drawPile,
     hintsRequested,
-    validAmountSelectedCards,
-    cardsEvent,
+    hintedCards,
     selectedCards,
     selectedPlayer,
-    penalisedPlayer,
+    penaltyEvent,
+    submitSecondsLeft,
+    canPickCards,
 
     createOrJoinGame,
     addPlayer,
@@ -481,10 +288,9 @@ export const useGameStore = defineStore('game', () => {
     startOrPauseGame,
     resetGame,
     requestHint,
-    untoggleAllCards,
+    clearCards,
     toggleCard,
     proceedWithSelectedPlayer,
     submitSet,
-    penaliseLateSubmit,
   };
 });

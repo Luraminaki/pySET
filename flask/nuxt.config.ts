@@ -22,11 +22,12 @@ export default defineNuxtConfig({
     }
   },
 
-  // Works around a Nuxt/Vite regression (nuxt/nuxt#35033) where `nuxt dev`/`build` crashes with
-  // "No entry found in rollupOptions.input" on ssr:false projects. Fixed upstream in nuxt/nuxt#35037
-  // (targeted for 3.21.9+); remove this once that lands and gets picked up.
-  experimental: {
-    viteEnvironmentApi: true
+  // The app calls its API on its own origin (assets/api.js). In production the Python server serves
+  // both; in development the Nuxt dev server forwards /api to the backend.
+  nitro: {
+    devProxy: {
+      '/api': { target: 'http://localhost:10000/api', changeOrigin: true },
+    },
   },
 
   app: {
@@ -48,7 +49,7 @@ export default defineNuxtConfig({
     }
   },
 
-  modules: ['@bootstrap-vue-next/nuxt', '@pinia/nuxt'],
+  modules: ['@bootstrap-vue-next/nuxt', '@pinia/nuxt', '@nuxt/eslint'],
   css: [
     'bootstrap/dist/css/bootstrap.min.css',
     '@mdi/font/css/materialdesignicons.css'
