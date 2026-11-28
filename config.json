@@ -1,6 +1,5 @@
 {
     "service_id": "pySET",
-    "app_version": "0.1.0",
     "logging_level": "INFO",
     "MAX_SESSIONS": 5,
     "SESSION_NAME_MAX_CHARS": 36,

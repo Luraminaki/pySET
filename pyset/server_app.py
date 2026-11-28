@@ -6,20 +6,27 @@
 """
 
 import argparse
-import json
 import logging
-import os
+import re
 from pathlib import Path
 
-from flask_cors import CORS
-
 from flask import Flask
+from flask_cors import CORS
+from werkzeug.exceptions import HTTPException
+
 from pyset.modules.misc.logging_utils import configure_launcher_logging
 from pyset.modules.misc.models import AppConfig
-from pyset.modules.web.app_factory import AppView, TemplateView
-from pyset.view_model_app import ViewModelApp as ViewModel
+from pyset.modules.web.app_factory import TemplateView, handle_http_error, register_api
+from pyset.view_model_app import ViewModelApp
 
 logger = logging.getLogger()
+
+#: Largest request body accepted, in bytes. The biggest real request (add_player with ids,
+#: secret and name at their limits) is a few hundred bytes.
+MAX_CONTENT_LENGTH = 4 * 1024
+#: Origins allowed to call the API from another origin: the Nuxt dev server (any port) calling
+#: the backend on :10000. Production serves the frontend itself, same-origin, and needs none.
+CORS_ORIGINS = re.compile(r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$")
 
 
 def create_app(
@@ -30,23 +37,27 @@ def create_app(
 ) -> Flask:
     """Builds and configures the Flask application.
 
-    See :class:`pyset.modules.misc.models.AppConfig` for how the admin secret can be supplied via the
-    environment / a ``.env`` file instead of ``config.json``.
+    See :class:`pyset.modules.misc.models.AppConfig` for how the admin secret can be supplied via
+    the environment / a ``.env`` file instead of ``config.json``.
 
     Args:
         config (str, optional): Path to the JSON configuration file. Defaults to 'config.json'.
-        scheme (str, optional): URL scheme (e.g. 'http://'). Defaults to 'https://'.
-        subdomain (str, optional): Subdomain/host the app is served from. Defaults to 'localhost'.
+        scheme (str, optional): Unused; accepted because the gunicorn configs' ``wsgi_app`` passes
+            it. Defaults to 'https://'.
+        subdomain (str, optional): Unused, like `scheme`. Defaults to 'localhost'.
         dist_path (str, optional): Path to the built frontend (``flask/dist``). Defaults to the
             real build output next to this repo -- override in tests that don't need the actual
             frontend build.
 
     Returns:
         Flask: The configured Flask application.
+
+    Raises:
+        FileNotFoundError: If the built frontend directory doesn't exist.
     """
-    conf_file = Path(config).expanduser()
-    with conf_file.open("r", encoding="utf-8") as f:
-        conf = AppConfig.model_validate(json.load(f))
+    del scheme, subdomain  # see Args: kept so the deployed wsgi_app call stays valid
+
+    conf = AppConfig.model_validate_json(Path(config).expanduser().read_text(encoding="utf-8"))
 
     configure_launcher_logging(logger, log_file_stem=conf.service_id)
     logger.setLevel(conf.logging_level)
@@ -56,10 +67,9 @@ def create_app(
         if dist_path
         else Path(__file__).absolute().parent.parent / "flask" / "dist"
     )
-    if not resolved_dist_path.exists():
-        raise Exception(
-            f"WebApp generation failed or was not initiated -- Sources not found: {resolved_dist_path.as_posix()}"
-        )
+    if not resolved_dist_path.is_dir():
+        missing = resolved_dist_path.as_posix()
+        raise FileNotFoundError(f"WebApp generation failed or was not initiated: {missing} missing")
 
     app = Flask(
         __name__,
@@ -67,14 +77,13 @@ def create_app(
         template_folder=resolved_dist_path.as_posix(),
         static_url_path="/",
     )
-    app.secret_key = os.urandom(32).hex()
-    app.register_error_handler(404, TemplateView.not_found)
+    app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_LENGTH
+    app.register_error_handler(HTTPException, handle_http_error)
 
-    _ = CORS(app)
+    _ = CORS(app, origins=[CORS_ORIGINS])
 
     TemplateView.register(app)
-    AppView.api_class = ViewModel(conf, scheme, subdomain)
-    AppView.register(app, route_prefix="/api/app")
+    register_api(app, ViewModelApp(conf))
 
     return app
 
@@ -87,5 +96,5 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
 
-    APP = create_app(args.configuration, scheme="http://", subdomain="0.0.0.0")
+    APP = create_app(args.configuration)
     APP.run(host="0.0.0.0", port=10000, threaded=True)

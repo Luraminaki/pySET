@@ -5,43 +5,57 @@
 @rules: https://en.wikipedia.org/wiki/Set_(card_game)#Games
 """
 
-import json
+import inspect
 import logging
-import typing
 from functools import wraps
-
-from flask_classful import FlaskView, route
-from pydantic import BaseModel
-from werkzeug.datastructures import FileStorage, ImmutableMultiDict
+from http import HTTPStatus
+from typing import TYPE_CHECKING, ClassVar, NoReturn
 
 from flask import Response, render_template, request
+from flask_classful import (  # pyright: ignore[reportMissingTypeStubs]  # ships no typing
+    FlaskView,
+    route,
+)
+from werkzeug.exceptions import NotFound
+
+from pyset.modules.misc.helpers import StatusFunction
+from pyset.modules.web.api_export import is_exported
 from pyset.modules.web.models import ApiError, ApiResponse
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from flask import Flask
+    from flask.typing import ResponseReturnValue
+    from pydantic import BaseModel
+    from werkzeug.exceptions import HTTPException
+
+    from pyset.view_model_app import ViewModelApp
 
 logger = logging.getLogger(__name__)
 
-# Flask runs with threaded=True (see server_app.py). Thread-safety for ViewModelApp.set_games and
-# the Game/Grid/Player state within each session is handled inside ViewModelApp itself (a table
-# lock for set_games structure, a per-GameSession lock for that session's gameplay state) -- see
-# ViewModelApp._session_lock -- so requests against different sessions can run concurrently here.
+#: Where :class:`AppView` registers the API endpoints.
+API_ROUTE_PREFIX = "/api/app"
+#: Paths answered with JSON errors instead of the frontend's 404 page.
+API_PATH_PREFIX = "/api/"
+#: Page of the built frontend served for unknown non-API paths.
+NOT_FOUND_TEMPLATE = "404.html"
 
 
 class AppView(FlaskView):
-    """Flask-Classful view exposing every ``@export``-decorated method of ``api_class``."""
+    """Base of the Flask-Classful view serving the API endpoints (see :func:`register_api`)."""
 
-    route_base = ""
-    route_prefix = ""
-    default_methods = ["POST", "GET", "PUT", "DELETE"]
-    # Holds the single ViewModelApp instance set by server_app.create_app(); typed loosely to
-    # avoid a circular import with view_model_app.py, which itself imports from this module.
-    api_class: typing.ClassVar[typing.Any] = None
+    route_base: ClassVar[str] = ""
+    route_prefix: ClassVar[str] = ""
+    default_methods: ClassVar[list[str]] = ["POST", "GET", "PUT", "DELETE"]
 
 
 class TemplateView(FlaskView):
-    """Flask-Classful view serving the frontend's static templates."""
+    """Flask-Classful view serving the frontend's entry point."""
 
-    route_base = ""
-    route_prefix = ""
-    default_methods = ["GET"]
+    route_base: ClassVar[str] = ""
+    route_prefix: ClassVar[str] = ""
+    default_methods: ClassVar[list[str]] = ["GET"]
 
     @route("/")
     def index(self) -> str:
@@ -52,113 +66,121 @@ class TemplateView(FlaskView):
         """
         return render_template("index.html")
 
-    def not_found(self) -> str:
-        """Serves the 404 page.
 
-        Returns:
-            str: Rendered ``404.html``.
-        """
-        return render_template("404.html")
-
-
-def export(
-    func: typing.Callable[..., typing.Any], req: str = ""
-) -> typing.Callable[..., typing.Any]:
-    """Exposes a method from the ``AppView.api_class`` class to the client.
-
-    https://stackoverflow.com/questions/33134609
-
-    Currently supported return types are: ``str``, ``flask.Response``, ``pydantic.BaseModel``,
-    ``dict``, ``list``. ``TypeError`` is raised if none of these is returned.
-
-    Example:
-        @export
-        def send_greetings(self, payload: BaseModel | None=None) -> str:
-            return f"Hello world! {payload}"
+def _json_response(payload: "BaseModel", status: int = HTTPStatus.OK) -> Response:
+    """Serializes a response model.
 
     Args:
-        func (typing.Callable[..., typing.Any]): The function to be executed.
-        req (str, optional): The request type, either 'form', 'data' or 'files' (only supported
-            ones). Defaults to ''.
+        payload (BaseModel): The response.
+        status (int, optional): HTTP status. Defaults to 200.
 
     Returns:
-        typing.Callable[..., typing.Any]: The original, undecorated function (the decorated
-        wrapper is registered directly on ``AppView``).
+        Response: The JSON response.
     """
+    return Response(
+        payload.model_dump_json(by_alias=True), status=status, mimetype="application/json"
+    )
 
-    def decorator(func: typing.Callable[..., typing.Any]) -> typing.Callable[..., typing.Any]:
-        """Wraps an API function so its result is serialized for Flask.
 
-        https://www.geeksforgeeks.org/python-functools-wraps-function/
+def handle_http_error(error: "HTTPException") -> "ResponseReturnValue":
+    """Answers an HTTP error (unknown path, body too large...) raised while routing a request.
+
+    Args:
+        error (HTTPException): The error.
+
+    Returns:
+        ResponseReturnValue: Under ``/api/``, the JSON error envelope; elsewhere the frontend's
+        404 page for a 404, else Werkzeug's own error page. The HTTP status is kept.
+    """
+    code = error.code or HTTPStatus.INTERNAL_SERVER_ERROR
+    if request.path.startswith(API_PATH_PREFIX):
+        api_error = ApiError.NOT_FOUND if code == HTTPStatus.NOT_FOUND else ApiError.PARAMS_ERROR
+        if code >= HTTPStatus.INTERNAL_SERVER_ERROR:
+            api_error = ApiError.INTERNAL_ERROR
+        return _json_response(ApiResponse(status=StatusFunction.ERROR.name, error=api_error), code)
+    if code == HTTPStatus.NOT_FOUND:
+        return render_template(NOT_FOUND_TEMPLATE), code
+    return error
+
+
+def _endpoint(method: "Callable[..., BaseModel]") -> "Callable[[AppView], Response]":
+    """Wraps an exported, bound API method into a Flask-Classful view method.
+
+    Whether `method` takes the request body is decided once, here, from its signature.
+
+    Args:
+        method (Callable[..., BaseModel]): The bound API method.
+
+    Returns:
+        Callable[[AppView], Response]: The view method.
+    """
+    takes_params = len(inspect.signature(method).parameters) > 0
+
+    @wraps(method)
+    def wrapper(_view: AppView) -> Response:
+        """Calls `method` with the current request's body and serializes its result.
 
         Args:
-            func (typing.Callable[..., typing.Any]): API function to decorate.
+            _view (AppView): The Flask-Classful view instance (unused: the API object is shared).
 
         Returns:
-            typing.Callable[..., typing.Any]: Wrapped function.
+            Response: The JSON-serialized result.
         """
+        if request.args:
+            logger.warning(
+                "%s -- Reached with URL params %s -- (Not supported)",
+                request.endpoint,
+                list(request.args),
+            )
 
-        @wraps(func)
-        def wrapper(*args: typing.Any, **kwargs: typing.Any) -> str | Response:
-            """Executes `func` against the current Flask request and serializes its result.
+        # Read outside the try: a body over MAX_CONTENT_LENGTH raises a 413 for Flask to answer.
+        args = (request.get_data(),) if takes_params else ()
+        try:
+            result = method(*args)
+        except Exception:  # pylint: disable=broad-exception-caught  # last-resort API handler
+            logger.exception("%s -- Request handling failed", request.endpoint)
+            result = ApiResponse(status=StatusFunction.ERROR.name, error=ApiError.INTERNAL_ERROR)
+        return _json_response(result)
 
-            Returns:
-                str | Response: JSON-serialized payload, or a raw str/Response passthrough.
-
-            Raises:
-                TypeError: If `func` returned a type that isn't serializable.
-            """
-            if request.args:
-                logger.warning(
-                    "%s -- Reached with URL params %s -- (Not supported)",
-                    request.endpoint,
-                    dict(request.args),
-                )
-
-            func_resp: typing.Any
-            try:
-                func_resp = request_strategy(func, req)
-            except Exception:
-                logger.exception("%s -- Request handling failed", request.endpoint)
-                func_resp = ApiResponse(status="ERROR", error=ApiError.INTERNAL_ERROR)
-
-            if isinstance(func_resp, (str, Response)):
-                return func_resp
-            if isinstance(func_resp, BaseModel):
-                return Response(
-                    func_resp.model_dump_json(by_alias=True), mimetype="application/json"
-                )
-            if isinstance(func_resp, (dict, list)):
-                return Response(json.dumps(func_resp), mimetype="application/json")
-            raise TypeError
-            # END WRAPPER
-
-        setattr(AppView, func.__name__, wrapper)
-        return func
-        # END DECORATOR
-
-    return decorator(func)
+    return wrapper
 
 
-def request_strategy(
-    func: typing.Callable[..., typing.Any],
-    req: bytes | str | ImmutableMultiDict[str, str] | ImmutableMultiDict[str, FileStorage] = "",
-) -> typing.Any:
-    """Calls the ``AppView.api_class`` method with whichever payload the current request carries.
+def register_api(app: "Flask", api: "ViewModelApp") -> None:
+    """Serves every :func:`~pyset.modules.web.api_export.export`-ed method of `api`.
+
+    Each app gets its own :class:`AppView` subclass, so apps never share endpoints.
 
     Args:
-        func (typing.Callable[..., typing.Any]): The function to be executed.
-        req (bytes | str | ImmutableMultiDict[str, str] | ImmutableMultiDict[str, FileStorage], optional):
-            The request type, either 'form', 'data' or 'files' (only supported ones). Defaults to ''.
-
-    Returns:
-        typing.Any: Result of the ``AppView.api_class`` method (``func``).
+        app (Flask): The application.
+        api (ViewModelApp): The API object.
     """
-    if req == "form" or request.form:
-        return func(AppView.api_class, json.dumps(request.form))
-    if req == "data" or request.data:
-        return func(AppView.api_class, request.data)
-    if req == "files" or request.files:
-        return func(AppView.api_class, request.files)
+    endpoints = {
+        name: _endpoint(method) for name, method in inspect.getmembers(api, predicate=is_exported)
+    }
+    view = type(AppView.__name__, (AppView,), endpoints)
+    view.register(app, route_prefix=API_ROUTE_PREFIX)
+    # Any other /api/ path, whatever the method: a 404 (the static route would answer a POST
+    # with a 405), which handle_http_error turns into the JSON envelope.
+    for rule, defaults in (
+        (f"{API_PATH_PREFIX}<path:_path>", None),
+        (API_PATH_PREFIX, {"_path": ""}),
+    ):
+        app.add_url_rule(
+            rule,
+            endpoint=_unknown_api_path.__name__,
+            view_func=_unknown_api_path,
+            defaults=defaults,
+            methods=AppView.default_methods,
+        )
 
-    return func(AppView.api_class)
+
+def _unknown_api_path(_path: str) -> NoReturn:
+    """Answers any /api/ path no endpoint serves.
+
+    Args:
+        _path (str): The rest of the path.
+
+    Raises:
+        NotFound: Always.
+    """
+    raise NotFound

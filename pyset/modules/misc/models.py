@@ -6,9 +6,16 @@
 """
 
 import importlib.metadata
+from typing import TYPE_CHECKING, ClassVar, Literal, override
 
 from pydantic import AliasChoices, BaseModel, Field
-from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+if TYPE_CHECKING:
+    from pydantic_settings import PydanticBaseSettingsSource
+
+#: Level names ``logging.Logger.setLevel`` accepts.
+LoggingLevel = Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG", "NOTSET"]
 
 
 class AIDifficultyConfig(BaseModel):
@@ -32,7 +39,10 @@ class AppConfig(BaseSettings):
     names stay ``snake_case``.
     """
 
-    model_config = SettingsConfigDict(
+    # pylint: disable-next=fixme  # deliberate, tracked: the work isn't done yet
+    # TODO: every field, not only `secret`, can be overridden by an environment variable of the
+    # same name (e.g. a stray MAX_SESSIONS); restrict the overrides to PYSET_ADMIN_SECRET.
+    model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(
         populate_by_name=True, env_file=".env", env_file_encoding="utf-8", extra="ignore"
     )
 
@@ -40,8 +50,7 @@ class AppConfig(BaseSettings):
     # Single source of truth is pyproject.toml's [project] version -- config.json should not
     # (and no longer does) carry its own copy that can drift out of sync on a version bump.
     version: str = Field(default_factory=lambda: importlib.metadata.version("pyset"))
-    app_version: str = "0.0.0"
-    logging_level: int | str = "INFO"
+    logging_level: LoggingLevel = "INFO"
     max_sessions: int = Field(default=10, alias="MAX_SESSIONS")
     session_name_max_chars: int = Field(default=36, alias="SESSION_NAME_MAX_CHARS")
     session_ttl_seconds: int = Field(default=1800, alias="SESSION_TTL_SECONDS")
@@ -50,23 +59,34 @@ class AppConfig(BaseSettings):
     submit_timeout_seconds: int = Field(default=10, alias="SUBMIT_TIMEOUT_SECONDS")
     penalty_timeout_seconds: int = Field(default=20, alias="PENALTY_TIMEOUT_SECONDS")
     ai: AIDifficultyConfig = Field(default_factory=AIDifficultyConfig)
-    secret: str = Field(default="", validation_alias=AliasChoices("secret", "PYSET_ADMIN_SECRET"))
+    secret: str = Field(
+        default="", validation_alias=AliasChoices("secret", "PYSET_ADMIN_SECRET"), repr=False
+    )
 
     @classmethod
+    @override
     def settings_customise_sources(
         cls,
         settings_cls: type[BaseSettings],
-        init_settings: PydanticBaseSettingsSource,
-        env_settings: PydanticBaseSettingsSource,
-        dotenv_settings: PydanticBaseSettingsSource,
-        file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        init_settings: "PydanticBaseSettingsSource",
+        env_settings: "PydanticBaseSettingsSource",
+        dotenv_settings: "PydanticBaseSettingsSource",
+        file_secret_settings: "PydanticBaseSettingsSource",
+    ) -> tuple["PydanticBaseSettingsSource", ...]:
         """Lets the environment / ``.env`` file override values loaded from ``config.json``.
 
         Pydantic-settings' default precedence favors constructor arguments (i.e. ``config.json``)
         over the environment, which is the opposite of what we want here.
 
+        Args:
+            settings_cls (type[BaseSettings]): The settings class (unused).
+            init_settings (PydanticBaseSettingsSource): Constructor arguments (``config.json``).
+            env_settings (PydanticBaseSettingsSource): Environment variables.
+            dotenv_settings (PydanticBaseSettingsSource): The ``.env`` file.
+            file_secret_settings (PydanticBaseSettingsSource): Secret files.
+
         Returns:
             tuple[PydanticBaseSettingsSource, ...]: Sources in priority order, highest first.
         """
+        del settings_cls  # part of the overridden signature, not needed to reorder the sources
         return env_settings, dotenv_settings, init_settings, file_secret_settings

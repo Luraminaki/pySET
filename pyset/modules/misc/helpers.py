@@ -22,12 +22,14 @@ class StatusFunction(enum.Enum):
 def int2base(number: int, base: int, padding: int | None = None) -> str:
     """Converts an integer (base 10) into a string (base 2~9) with 0-padding.
 
-    This function is necessary as it uses a convenient trick to avoid the loss of the 0-padded values.
+    This function is necessary as it uses a convenient trick to avoid the loss of the 0-padded
+    values.
 
     Args:
         number (int): Number (base 10) to convert.
         base (int): Base targeted.
-        padding (int | None, optional): How long the string must be (Will be filled with 0). Defaults to None.
+        padding (int | None, optional): How long the string must be (Will be filled with 0).
+            Defaults to None.
 
     Returns:
         str: Converted integer.

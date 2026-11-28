@@ -41,6 +41,12 @@ select = [
 [tool.ruff.lint.flake8-type-checking]
 quote-annotations = true
 strict = true
+# Pydantic reads field annotations at runtime: their imports must stay out of TYPE_CHECKING.
+runtime-evaluated-base-classes = ["pydantic.BaseModel", "pydantic_settings.BaseSettings"]
+
+[tool.ruff.lint.isort]
+# `flask/` (the frontend directory) otherwise makes isort take Flask for a first-party package.
+known-third-party = ["flask"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -68,6 +74,10 @@ reportUnknownLambdaType = "none"
 
 [tool.pylint.format]
 max-line-length = 100
+
+[tool.pylint.imports]
+# Same reason as ruff's isort setting: `flask/` would make Flask look first-party.
+known-third-party = ["flask"]
 
 [tool.pylint.similarities]
 min-similarity-lines = 8

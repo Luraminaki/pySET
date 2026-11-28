@@ -7,15 +7,19 @@
 
 import contextlib
 import enum
-import logging
 import threading
 import time
-from collections.abc import Callable, Generator
+from typing import TYPE_CHECKING, ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, SkipValidation
 
 from pyset.modules.game.game import Game
-from pyset.modules.misc.models import AppConfig
+
+if TYPE_CHECKING:
+    import logging
+    from collections.abc import Callable, Generator
+
+    from pyset.modules.misc.models import AppConfig
 
 
 class GameSession(BaseModel):
@@ -27,13 +31,11 @@ class GameSession(BaseModel):
     safely. It isn't session data -- it's excluded from serialization.
     """
 
-    model_config = ConfigDict(arbitrary_types_allowed=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(arbitrary_types_allowed=True)
 
     game: Game
-    game_secret: str = ""
-    created: int
+    game_secret: str = Field(default="", repr=False)
     last_accessed: int
-    ttl: int
     lock: SkipValidation[threading.Lock] = Field(
         default_factory=threading.Lock, exclude=True, repr=False
     )
@@ -43,9 +45,16 @@ class LogEvent(enum.StrEnum):
     """Human-readable tags used in log lines (not part of the wire contract)."""
 
     DATA_RECEIVED = "DATA_RECEIVED"
-    DELETING_GAME = "DELETING_GAME"
     DELETING_GAME_TTL_REACHED = "DELETING_GAME_TTL_REACHED"
     ORDER_66 = "ORDER_66"
+
+
+class CreateOutcome(enum.Enum):
+    """What :meth:`SessionStore.create_if_missing` did."""
+
+    CREATED = enum.auto()
+    EXISTING = enum.auto()
+    FULL = enum.auto()
 
 
 class SessionStore:
@@ -57,7 +66,7 @@ class SessionStore:
     therefore proceed concurrently, while requests against the same session still serialize.
     """
 
-    def __init__(self, config: AppConfig, logger: logging.Logger):
+    def __init__(self, config: "AppConfig", logger: "logging.Logger"):
         """Initializes the SessionStore.
 
         Args:
@@ -67,9 +76,9 @@ class SessionStore:
             logger (logging.Logger): Logger used for session lifecycle events.
         """
         self._sessions: dict[str, GameSession] = {}
-        self._table_lock = threading.Lock()
+        self._table_lock: threading.Lock = threading.Lock()
         self._config: AppConfig = config
-        self._logger = logger
+        self._logger: logging.Logger = logger
 
     def __len__(self) -> int:
         """Returns the number of currently tracked sessions.
@@ -111,19 +120,37 @@ class SessionStore:
         with self._table_lock:
             return list(self._sessions.items())
 
-    def create_if_missing(self, game_id: str, factory: Callable[[], GameSession]) -> None:
-        """Atomically creates a session if (and only if) one doesn't already exist for `game_id`.
+    def create_if_missing(
+        self, game_id: str, factory: "Callable[[], GameSession]"
+    ) -> tuple[CreateOutcome, GameSession | None]:
+        """Atomically creates a session if none exists for `game_id` and the table has room.
 
-        `factory` runs while the table lock is held, so it's only ever invoked once per `game_id`
-        even under concurrent calls -- keep it fast (it's just building a fresh Game/Grid here).
+        The existence check, the capacity check, the eviction of expired sessions (only when the
+        table is full) and the insertion all happen under the table lock, so concurrent calls can
+        never push the table past ``max_sessions``. `factory` runs under that lock too, so it's
+        only ever invoked once per `game_id` -- keep it fast (it just builds a fresh Game/Grid).
 
         Args:
             game_id (str): Session to create.
             factory (Callable[[], GameSession]): Builds the session; only called if needed.
+
+        Returns:
+            tuple[CreateOutcome, GameSession | None]: What happened, and the new or existing
+            session (None when the table is full).
         """
         with self._table_lock:
-            if game_id not in self._sessions:
-                self._sessions[game_id] = factory()
+            existing = self._sessions.get(game_id)
+            if existing is not None:
+                return CreateOutcome.EXISTING, existing
+
+            if self.is_full():
+                self._evict_expired_locked()
+            if self.is_full():
+                return CreateOutcome.FULL, None
+
+            session = factory()
+            self._sessions[game_id] = session
+            return CreateOutcome.CREATED, session
 
     def clear(self) -> None:
         """Removes every tracked session.
@@ -136,30 +163,34 @@ class SessionStore:
             self._sessions = {}
 
     def evict_inactive(self) -> None:
-        """Evicts sessions that have been inactive for longer than their TTL."""
-        if self.is_full():
-            now = int(time.time())
-            with self._table_lock:
-                inactive_games = [
-                    game_id
-                    for game_id, session in self._sessions.items()
-                    if (now - session.last_accessed) >= self._config.session_ttl_seconds
-                ]
+        """Evicts the sessions inactive for longer than the TTL, once the table is full."""
+        with self._table_lock:
+            if self.is_full():
+                self._evict_expired_locked()
 
-                for game_id in inactive_games:
-                    last_accessed = time.strftime(
-                        "%Y-%m-%d %H:%M:%S", time.localtime(self._sessions[game_id].last_accessed)
-                    )
-                    self._logger.info(
-                        "%s: %s -- last_accessed: %s",
-                        LogEvent.DELETING_GAME_TTL_REACHED.value,
-                        game_id,
-                        last_accessed,
-                    )
-                    del self._sessions[game_id]
+    def _evict_expired_locked(self) -> None:
+        """Evicts every session inactive for at least the TTL. Caller holds the table lock."""
+        now = int(time.time())
+        expired = [
+            game_id
+            for game_id, session in self._sessions.items()
+            if now - session.last_accessed >= self._config.session_ttl_seconds
+        ]
+
+        for game_id in expired:
+            last_accessed = time.strftime(
+                "%Y-%m-%d %H:%M:%S", time.localtime(self._sessions[game_id].last_accessed)
+            )
+            self._logger.info(
+                "%s: %s -- last_accessed: %s",
+                LogEvent.DELETING_GAME_TTL_REACHED.value,
+                game_id,
+                last_accessed,
+            )
+            del self._sessions[game_id]
 
     @contextlib.contextmanager
-    def locked(self, game_id: str) -> Generator[GameSession | None]:
+    def locked(self, game_id: str) -> "Generator[GameSession | None]":
         """Thread-safe, exclusive access to one session's mutable game state.
 
         Looks the session up -- it may have been removed concurrently by :meth:`clear` or

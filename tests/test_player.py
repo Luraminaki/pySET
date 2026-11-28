@@ -1,57 +1,121 @@
 """Tests for pyset.modules.game.player.Player."""
 
+from typing import TYPE_CHECKING
+
 from pyset.modules.game.player import Player
+from tests.game_support import ALICE, PAUSE_SECONDS, PENALTY_SECONDS
+
+if TYPE_CHECKING:
+    from tests.game_support import FakeClock
+
+#: A stand-in set: Player trusts the fold callback, so any three ints will do.
+SOME_SET = [1, 2, 3]
+#: Seconds a player takes to find a set in the answer-time scenarios.
+ANSWER_SECONDS = 7
+#: A color other than the default black, to see it stored.
+ALICE_COLOR = "#ff0000"
+#: A sliver of time: the penalty must still hold this long before it ends. A power of two, so
+#: adding it to the fake clock is exact and the boundary is hit to the bit.
+EPSILON_SECONDS = 2**-10
 
 
-def test_get_stats_defaults():
-    player = Player("alice", "#ff0000")
-    stats = player.get_stats()
+def _accept(_cards: list[int]) -> bool:
+    """Fold callback that accepts every set.
 
-    assert stats.name == "alice"
-    assert stats.color == "#ff0000"
+    Args:
+        _cards: Ignored.
+
+    Returns:
+        bool: Always True.
+    """
+    return True
+
+
+def _reject(_cards: list[int]) -> bool:
+    """Fold callback that refuses every set.
+
+    Args:
+        _cards: Ignored.
+
+    Returns:
+        bool: Always False.
+    """
+    return False
+
+
+def test_get_stats_defaults() -> None:
+    """A new player has an identity and empty stats."""
+    stats = Player(ALICE, ALICE_COLOR).get_stats()
+
+    assert stats.name == ALICE
+    assert stats.color == ALICE_COLOR
     assert stats.is_ai is False
     assert stats.calls == 0
     assert stats.number_valid_sets == 0
     assert stats.number_invalid_sets == 0
     assert stats.average_answers_time == 0
+    assert stats.answers_time == []
 
 
-def test_submit_set_valid_records_the_set():
-    player = Player("alice")
+def test_submit_set_valid_records_the_set_and_its_answer_time(fake_clock: "FakeClock") -> None:
+    """A valid set is stored with the seconds since the round started."""
+    player = Player(ALICE)
+    round_start = fake_clock.now
+    fake_clock.advance(ANSWER_SECONDS)
 
-    result = player.submit_set([1, 2, 3], timer=0.0, fold_cards_if_possible=lambda _cards: True)
+    assert player.submit_set(SOME_SET, timer=round_start, fold_cards_if_possible=_accept) is True
 
-    assert result is True
     stats = player.get_stats()
-    assert stats.number_valid_sets == 1
-    assert stats.number_invalid_sets == 0
-    assert stats.calls == 1
-    assert stats.valid_sets == [[1, 2, 3]]
+    assert stats.valid_sets == [SOME_SET]
+    assert stats.answers_time == [ANSWER_SECONDS]
+    assert (stats.calls, stats.number_valid_sets, stats.number_invalid_sets) == (1, 1, 0)
 
 
-def test_submit_set_invalid_applies_a_penalty():
-    player = Player("alice")
+def test_submit_set_invalid_applies_a_penalty(fake_clock: "FakeClock") -> None:
+    """An invalid set counts as an invalid call and starts a penalty now."""
+    player = Player(ALICE)
 
-    result = player.submit_set([1, 2, 3], timer=0.0, fold_cards_if_possible=lambda _cards: False)
+    assert (
+        player.submit_set(SOME_SET, timer=fake_clock.now, fold_cards_if_possible=_reject) is False
+    )
 
-    assert result is False
     stats = player.get_stats()
-    assert stats.number_invalid_sets == 1
-    assert stats.number_valid_sets == 0
-    assert player.get_last_penalty() > 0
+    assert (stats.calls, stats.number_valid_sets, stats.number_invalid_sets) == (1, 0, 1)
+    assert player.get_last_penalty() == fake_clock.now
 
 
-def test_resume_penalty_is_a_noop_when_never_penalized():
-    player = Player("alice")
-    assert player.resume_penalty(elapsed_time_during_pause=5.0) == 0
+def test_never_penalized_player_is_free() -> None:
+    """Without any penalty, a player is never blocked and has no penalty stamp."""
+    player = Player(ALICE)
+
+    assert player.get_last_penalty() is None
+    assert player.is_under_penalty(PENALTY_SECONDS) is False
 
 
-def test_resume_penalty_shifts_the_penalty_clock_forward():
-    player = Player("alice")
-    player.apply_penalty()
-    penalty_before = player.get_last_penalty()
+def test_penalty_blocks_until_exactly_its_duration(fake_clock: "FakeClock") -> None:
+    """A P-second penalty blocks just before P seconds and frees the player at exactly P."""
+    player = Player(ALICE)
+    _ = player.apply_penalty()
 
-    resumed = player.resume_penalty(elapsed_time_during_pause=5.0)
+    fake_clock.advance(PENALTY_SECONDS - EPSILON_SECONDS)
+    assert player.is_under_penalty(PENALTY_SECONDS) is True
+    fake_clock.advance(EPSILON_SECONDS)
+    assert player.is_under_penalty(PENALTY_SECONDS) is False
 
-    assert resumed == penalty_before + 5.0
-    assert player.get_last_penalty() == penalty_before + 5.0
+
+def test_resume_penalty_is_a_noop_when_never_penalized() -> None:
+    """Shifting a penalty that doesn't exist leaves the player free."""
+    player = Player(ALICE)
+
+    assert player.resume_penalty(elapsed_time_during_pause=PAUSE_SECONDS) is None
+
+
+def test_resume_penalty_shifts_the_penalty_clock_forward(fake_clock: "FakeClock") -> None:
+    """The penalty stamp moves forward by the pause length."""
+    player = Player(ALICE)
+    penalized_at = player.apply_penalty()
+
+    assert player.resume_penalty(elapsed_time_during_pause=PAUSE_SECONDS) == (
+        penalized_at + PAUSE_SECONDS
+    )
+    assert player.get_last_penalty() == fake_clock.now + PAUSE_SECONDS

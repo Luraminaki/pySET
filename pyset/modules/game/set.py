@@ -5,45 +5,61 @@
 @rules: https://en.wikipedia.org/wiki/Set_(card_game)#Games
 """
 
-import enum
 import math
 import random
-import time
 from itertools import combinations
+from typing import TYPE_CHECKING
 
 from pyset.modules.game.features import Amount, Color, Shading, Shape
 from pyset.modules.misc.helpers import int2base, most_frequent_flavor
 
+if TYPE_CHECKING:
+    import enum
+    from collections.abc import Sequence
 
-class Grid:
+#: Fewest flavors a feature may have: with one flavor every card would be identical.
+MIN_FLAVORS = 2
+#: Most flavors a feature may have: a card is encoded as one decimal digit per feature.
+MAX_FLAVORS = 9
+#: Cards in a pair: in the classic game any two cards complete exactly one set.
+PAIR_SIZE = 2
+
+
+class Grid:  # pylint: disable=too-many-instance-attributes  # one deck model
     """The playground: card deck, current display and the valid sets that can be made from it."""
 
     def __init__(
-        self, features: list[type[enum.Enum]] | None = None, find_all_unique_sets: bool = False
+        self,
+        features: list[type["enum.Enum"]] | None = None,
+        rand: random.Random | None = None,
     ):
         """Initializes a Grid.
 
         Args:
             features (list[type[enum.Enum]] | None, optional): The card features (e.g. Shape,
                 Color, Shading, Amount). Defaults to None (uses the standard 4 features).
-            find_all_unique_sets (bool, optional): Sanity check, makes the grid initialisation
-                slower, but gives an exhaustive list of all the valid set if all the cards were on
-                the playground. Defaults to False.
+            rand (random.Random | None, optional): Source of the deck shuffles; pass a seeded one
+                to replay a game. Defaults to None (a new, unseeded ``random.Random``).
 
         Raises:
             ValueError: If the provided features are not valid (see :meth:`_is_valid_features`).
         """
-        self._rand = random.Random()
+        self._rand: random.Random = rand if rand is not None else random.Random()
 
-        self._features = features if features is not None else [Shape, Color, Shading, Amount]
+        self._features: list[type[enum.Enum]] = (
+            features if features is not None else [Shape, Color, Shading, Amount]
+        )
 
         if not self._is_valid_features():
-            raise ValueError
+            raise ValueError(
+                f"Expected N+1 features of N flavors each ({MIN_FLAVORS} <= N <= {MAX_FLAVORS})"
+            )
 
-        self._rows = len(self._features[0])  # 3
-        self._cols = len(self._features)  # 4
-        self._standard_nb_cards_on_grid = self._rows * self._cols  # 12
-        self._twist = int("1" * self._cols)  # Constant added to every flavor-to-int conversion
+        # A set is as many cards as a feature has flavors: 3 in the classic game.
+        self._rows: int = len(self._features[0])
+        self._cols: int = len(self._features)  # 4
+        self._standard_nb_cards_on_grid: int = self._rows * self._cols  # 12
+        self._twist: int = int("1" * self._cols)  # Constant added to every flavor-to-int conversion
         self._cards_on_grid: list[int] = []  # Default Game is played on a 4 x 3 grid
 
         self._shuffled_cards_id_in_deck: list[
@@ -51,11 +67,10 @@ class Grid:
         ] = []  # Deck of random integers (default range 0~80, 81 values)
         self._full_deck: list[int] = []  # Default deck has a total of 81 cards
 
-        self._unique_sets: list[list[int]] = []  # Default game has a total of 1080 unique sets
         self._unique_sets_on_grid: list[list[int]] = []
 
         self._init_all_cards()
-        self.init_grid(find_all_unique_sets)
+        self.init_grid()
 
     #
     # INITIALISATION
@@ -69,7 +84,7 @@ class Grid:
         """
         if (
             self._features
-            and 2 <= len(self._features[0]) <= 9
+            and MIN_FLAVORS <= len(self._features[0]) <= MAX_FLAVORS
             and len(self._features) == len(self._features[0]) + 1
         ):
             return all(len(self._features[0]) == len(feature) for feature in self._features)
@@ -82,14 +97,8 @@ class Grid:
             for pos in range(self._rows**self._cols)
         )
 
-    def init_grid(self, find_all_unique_sets: bool = False) -> None:
-        """Creates the playground: Card distribution, possible sets on the playground.
-
-        Args:
-            find_all_unique_sets (bool, optional): Sanity check, makes the grid initialisation
-                slower, but gives an exhaustive list of all the valid set if all the cards were on
-                the playground. Defaults to False.
-        """
+    def init_grid(self) -> None:
+        """Creates the playground: Card distribution, possible sets on the playground."""
         # Shuffle deck
         self._shuffled_cards_id_in_deck = list(range(len(self._full_deck)))
         self._rand.shuffle(self._shuffled_cards_id_in_deck)
@@ -101,16 +110,11 @@ class Grid:
         ]
         del self._shuffled_cards_id_in_deck[: self._standard_nb_cards_on_grid]
 
-        # Find all the possible valid set
-        if find_all_unique_sets:
-            self._unique_sets = self._find_all_valid_set_from(self._full_deck)
-
         # Find all possible valid set from the current grid
         self._unique_sets_on_grid = self._find_all_valid_set_from(self._cards_on_grid)
 
-        # Draw 3 more cards as long as no set are found in the current grid
-        while not self._unique_sets_on_grid:
-            _ = self.draw_cards_if_possible()
+        # Draw 3 more cards as long as no set are found in the current grid (and cards are left)
+        while not self._unique_sets_on_grid and self.draw_cards_if_possible():
             self._unique_sets_on_grid = self._find_all_valid_set_from(self._cards_on_grid)
 
     #
@@ -131,33 +135,30 @@ class Grid:
         """
         return int(flavors) + self._twist
 
-    def _is_valid_set(self, card_set: list[int]) -> bool:
+    def _is_valid_set(self, card_set: "Sequence[int]") -> bool:
         """Sanity check for a set.
 
-        Abides by the following rule: If you can sort a group of X cards into "X - 1 of ____ and
-        1 of ____", then it is not a set.
+        Only a group of exactly ``rows`` (3) distinct cards can be a set. It then abides by the
+        following rule: If you can sort a group of X cards into "X - 1 of ____ and 1 of ____",
+        then it is not a set.
 
         Args:
-            card_set (list[int]): List of integers which represents a card's flavor.
+            card_set (Sequence[int]): Cards of the deck (anything else may raise ValueError).
 
         Returns:
             bool: True if valid, False if not.
         """
-        grouped_flavors = []
-        any_sub_valid = False
+        # Without this guard the rule below accepts 1 card, 2 cards that differ on every feature,
+        # 4 or more cards, and the same card repeated.
+        if len(card_set) != self._rows or len(set(card_set)) != self._rows:
+            return False
 
-        for card in card_set:
-            grouped_flavors.append([*str(card)])
-
-        # Equivalent to np.transpose(grouped_flavors)
-        grouped_flavors = [
-            [row[i] for row in grouped_flavors] for i in range(len(grouped_flavors[0]))
-        ]
-        for flavor in grouped_flavors:
-            flavor_count = list(flavor).count(most_frequent_flavor(list(flavor)))
-            any_sub_valid = any_sub_valid or flavor_count not in (1, self._rows)
-
-        return not any_sub_valid
+        # zip(*...) is the transpose (np.transpose equivalent): one tuple of flavors per feature.
+        for flavors in zip(*map(str, card_set), strict=True):
+            flavor_count = flavors.count(most_frequent_flavor(list(flavors)))
+            if flavor_count not in (1, self._rows):
+                return False
+        return True
 
     def _find_all_valid_set_from(self, card_list: list[int]) -> list[list[int]]:
         """Returns a list of all the valid set from a list of cards.
@@ -168,13 +169,11 @@ class Grid:
         Returns:
             list[list[int]]: Either an empty list or a list of all the valid set found.
         """
-        all_valid_sets = []
-
-        for card_set in combinations(card_list, self._rows):
-            if self._is_valid_set(list(card_set)):
-                all_valid_sets.append(sorted(card_set))
-
-        return all_valid_sets
+        return [
+            sorted(card_set)
+            for card_set in combinations(card_list, self._rows)
+            if self._is_valid_set(card_set)
+        ]
 
     def _split_list(self, list_to_split: list[int], chunk_size: int) -> list[list[int]]:
         """Returns a list of list of a desired lenght.
@@ -208,6 +207,7 @@ class Grid:
         """
         return list(self._cards_on_grid)
 
+    # TODO(dead?): only the tests call it, to cross-check the brute-force count of sets.
     def get_size_all_time_unique_sets(self) -> int:
         """Returns the number of possible sets one can make from the whole deck.
 
@@ -218,19 +218,11 @@ class Grid:
         sub_valid = 0
 
         cptr = self._rows - 1
-        while cptr >= 2:
+        while cptr >= PAIR_SIZE:
             sub_valid = sub_valid + math.comb(n, cptr)
             cptr = cptr - 1
 
         return int(sub_valid / self._rows)
-
-    def get_all_time_unique_sets(self) -> list[list[int]]:
-        """Returns all the unique set(s) that can be made from the whole deck.
-
-        Returns:
-            list[list[int]]: List of all the unique set(s) that can be made from the whole deck.
-        """
-        return [card_set[:] for card_set in self._unique_sets]
 
     def get_unique_sets_on_grid(self) -> list[list[int]]:
         """Returns the unique set(s) found from the playground.
@@ -278,10 +270,10 @@ class Grid:
             bool: True if successful, False if not.
         """
         if self._shuffled_cards_id_in_deck:
-            self._cards_on_grid = self._cards_on_grid + [
+            self._cards_on_grid.extend(
                 self._full_deck[card_id]
                 for card_id in self._shuffled_cards_id_in_deck[: self._rows]
-            ]
+            )
             del self._shuffled_cards_id_in_deck[: self._rows]
             return True
         return False
@@ -295,19 +287,15 @@ class Grid:
         Returns:
             bool: True if successful, False if not.
         """
-        # Ordered from cheapest to most expensive so an obviously-invalid card_set (empty, wrong
-        # length, not a real set) short-circuits before the O(len(card_set) * len(grid)) membership
-        # scan below.
-        if (
-            card_set
-            and self._cards_on_grid
-            and self._is_valid_set(card_set)
-            and all(card in self._cards_on_grid for card in card_set)
-        ):
-            for card in card_set:
-                self._cards_on_grid.remove(card)
-            return True
-        return False
+        # Both checks run before anything is removed, so a rejected set never alters the grid.
+        # Membership comes first: _is_valid_set expects cards of the deck, and it guarantees
+        # distinct cards, so each remove() below finds its card.
+        if not set(card_set).issubset(self._cards_on_grid) or not self._is_valid_set(card_set):
+            return False
+
+        for card in card_set:
+            self._cards_on_grid.remove(card)
+        return True
 
     def grid_as_str(self) -> str:
         """Formats the current playground for human-readable display (console or logs).
@@ -319,76 +307,3 @@ class Grid:
             str: One row per line, e.g. ``"[1121, 2212, 3333]"``.
         """
         return "\n".join(str(line) for line in self.arrange_cards_to_grid())
-
-
-def main(full_init_start: bool = False) -> None:
-    """Runs a scripted demo of a full game, folding a random valid set each round.
-
-    Args:
-        full_init_start (bool, optional): If True, also computes every valid set across the whole
-            deck up front (slower start). Defaults to False.
-    """
-    # It might come in handy later...
-    rand = random.Random()
-
-    # If a 'full_init_start' has been requested (slower start), you can know and display every set
-    # one can do with all the cards. This function serves as a basic illustration of how the game works
-    # Just for fun, let's see how long it takes for a game to start
-    tic = time.time()
-    set_grid = Grid(find_all_unique_sets=full_init_start)
-    tac = time.time() - tic
-
-    # Let's give a rough feeling of how the playground looks
-    print(f"Grid initialised in {tac} seconds")
-    print(f"Found {set_grid.get_size_all_time_unique_sets()} possible sets in the whole deck")
-    print(f"Grid Layout:\n{set_grid.grid_as_str()}\n")
-
-    # This is the main loop. The game keeps going as long as there are cards to draw and sets that can be made
-    while set_grid.get_number_cards_left_in_deck() != 0 or set_grid.has_unique_sets_on_grid():
-        print(f"Found {len(set_grid.get_unique_sets_on_grid())} possible set")
-        print(f"There are {set_grid.get_number_cards_left_in_deck()} cards left to draw")
-
-        # Time to check if there is at least a set that can be made from the cards laid one the playground
-        ret_fold = False
-        if set_grid.has_unique_sets_on_grid():
-            # Seems like there is at least one... Let's pick a random set (if there is more than one)
-            pick = rand.choice(set_grid.get_unique_sets_on_grid())
-            print(f"SET! -- Picking the following cards: {pick}\n")
-
-            # Obviously, the algorithm won't cheat or make a mistake... But a player would
-            ret_fold = set_grid.fold_cards_if_possible(pick)
-
-            # So let's ensure that the picked set is actually a valid one
-            if ret_fold:
-                # Turns out it is indeed a valid set... Let's draw some cards from the pile if there
-                # are less than the minimum amount required on the playground
-                if set_grid.is_missing_cards_on_grid():
-                    # And if any are left in the pile that is
-                    _ = set_grid.draw_cards_if_possible()
-                # Time to find all the possible set in that can be made from the cards laid one the playground
-                set_grid.update_unique_sets_on_grid()
-
-            else:
-                # Oh... Turns out it wasn't a valid set... It's okay, let's keep going then
-                print(f"The following pick : {pick} is not a valid set\n")
-
-        else:
-            # Oh... Turns out there is no set that can be made from the cards laid on the playground...
-            # Let's add some cards to the playground
-            _ = set_grid.draw_cards_if_possible()
-            # And check when the next loop starts if there is at least a set that can be made from
-            # the cards laid on the playground
-            set_grid.update_unique_sets_on_grid()
-
-        print("#######################################################")
-        # Let's give a rough feeling of how the playground looks
-        print(f"Grid Layout:\n{set_grid.grid_as_str()}\n")
-        # Also, let's not be too hasty, else it will end in a blink
-        time.sleep(1)
-
-    # And this is the end of the game... No card left in the pile, and no set to be made from the playground
-    print("The game has ended")
-
-
-if __name__ == "__main__":
-    main()

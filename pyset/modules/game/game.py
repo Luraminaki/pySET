@@ -7,12 +7,20 @@
 
 import enum
 import random
-import time
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from pyset.modules.game.models import PlayerActionResult, SubmitSetResult
 from pyset.modules.game.player import Player
-from pyset.modules.game.set import Grid
+from pyset.modules.game.round_clock import RoundClock
+
+if TYPE_CHECKING:
+    from pyset.modules.game.set import Grid
+
+#: Players allowed in a game until :meth:`Game.set_max_player` says otherwise.
+DEFAULT_MAX_PLAYERS = 4
+#: Seconds a penalized player is blocked until :meth:`Game.set_penalty_time` says otherwise.
+DEFAULT_PENALTY_SECONDS = 20
 
 
 class GameState(enum.Enum):
@@ -28,26 +36,25 @@ class GameState(enum.Enum):
 class Game:
     """Orchestrates players, timers and penalties around a :class:`pyset.modules.game.set.Grid`."""
 
-    def __init__(self, grid: Grid):
+    def __init__(self, grid: "Grid", rand: random.Random | None = None):
         """Initializes a Game.
 
         Args:
             grid (Grid): Playground the game is played on.
+            rand (random.Random | None, optional): Source of the AI players' picks; pass a seeded
+                one to replay a game. Defaults to None (a new, unseeded ``random.Random``).
         """
-        self._rand = random.Random()
+        self._rand: random.Random = rand if rand is not None else random.Random()
 
-        self._timer = 0.0
-        self._timer_paused = 0.0
-        self._elapsed_time_before_pause = 0.0
-        self._elapsed_time_during_pause = 0.0
+        self._clock: RoundClock = RoundClock()
 
-        self._max_players = 4
-        self._penalty_time = 20
+        self._max_players: int = DEFAULT_MAX_PLAYERS
+        self._penalty_time: float = DEFAULT_PENALTY_SECONDS
         self._players: list[Player] = []
 
-        self._game_state = GameState.NEW
+        self._game_state: GameState = GameState.NEW
 
-        self.grid = grid
+        self.grid: Grid = grid
 
     def _select_player_from_name(self, player_name: str) -> tuple[Player | None, int]:
         """Finds a live player by name.
@@ -63,14 +70,14 @@ class Game:
                 return player, player_id
         return None, -1
 
-    def set_penalty_time(self, penalty_time: int) -> int:
+    def set_penalty_time(self, penalty_time: float) -> float:
         """Sets the penalty duration.
 
         Args:
-            penalty_time (int): Penalty duration, in seconds.
+            penalty_time (float): Penalty duration, in seconds.
 
         Returns:
-            int: The penalty duration that was set.
+            float: The penalty duration that was set.
         """
         self._penalty_time = penalty_time
         return self._penalty_time
@@ -124,9 +131,7 @@ class Game:
             return PlayerActionResult(status=False, error="MAX_PLAYER_REACHED")
 
         if is_ai:
-            player_name = (
-                player_name if player_name else "bot-{}".format(str(uuid4()).split("-", 1)[0])
-            )
+            player_name = player_name if player_name else f"bot-{str(uuid4()).split('-', 1)[0]}"
 
         player, _ = self._select_player_from_name(player_name=player_name)
         if player is not None:
@@ -161,6 +166,9 @@ class Game:
     ) -> SubmitSetResult:
         """Attempts to submit a set on behalf of a named player.
 
+        Only a RUNNING game takes submissions. A valid set refills the grid and starts a new
+        round; an invalid one penalizes the player and leaves the round clock alone.
+
         Args:
             player_name (str): Name of the player submitting.
             card_set (list[int] | None, optional): Cards claimed to form a valid set. Ignored (and
@@ -178,11 +186,15 @@ class Game:
         if player is None:
             return SubmitSetResult(status=False, cards_set=card_set, error="PLAYER_IS_NONE")
 
-        if player.is_ai:
-            possible_sets = self.grid.get_unique_sets_on_grid()
-            card_set = self._rand.choice(possible_sets)
+        # The round clock only has a start while RUNNING: answer times need one.
+        round_start = self._clock.round_start
+        if self._game_state != GameState.RUNNING or round_start is None:
+            return SubmitSetResult(status=False, cards_set=card_set, error="GAME_NOT_RUNNING")
 
-        if int(time.time() - player.get_last_penalty()) <= self._penalty_time:
+        if player.is_ai:  # TODO(dead?): AI players can't be added through the API yet
+            card_set = self._pick_ai_set()
+
+        if player.is_under_penalty(self._penalty_time):
             player_name_upper = player.name.upper()
             return SubmitSetResult(
                 status=False,
@@ -190,17 +202,24 @@ class Game:
                 error=f"PLAYER_{player_name_upper}_STILL_UNDER_PENALTY",
             )
 
-        status = player.submit_set(
-            card_set,
-            self._timer - self._elapsed_time_before_pause,
-            self.grid.fold_cards_if_possible,
-        )
+        status = player.submit_set(card_set, round_start, self.grid.fold_cards_if_possible)
 
         if status:
+            _ = self._refill_grid()
             self.reset_timer()
 
         error = "" if status else f"INVALID_SET_PENALTY_APPLIED_TO_{player.name.upper()}"
         return SubmitSetResult(status=status, cards_set=card_set, error=error)
+
+    # TODO(dead?): AI players can't be added through the API yet
+    def _pick_ai_set(self) -> list[int]:
+        """Picks a random valid set from the grid for an AI player.
+
+        Returns:
+            list[int]: A valid set, or an empty (so invalid) one if the grid holds none.
+        """
+        possible_sets = self.grid.get_unique_sets_on_grid()
+        return self._rand.choice(possible_sets) if possible_sets else []
 
     def apply_penalty_from_player_name(self, player_name: str) -> PlayerActionResult:
         """Applies a penalty to a named player.
@@ -218,69 +237,69 @@ class Game:
         _ = player.apply_penalty()
         return PlayerActionResult(status=True)
 
-    def update_game(self, enable_pause: bool = False) -> None:
-        """Refreshes the grid (drawing cards as needed) and toggles the timer/pause state.
+    def _refill_grid(self) -> bool:
+        """Draws cards up to the standard layout, then until a set shows, and detects the end.
 
-        Args:
-            enable_pause (bool, optional): Whether to pause the game. Defaults to False.
+        Returns:
+            bool: True if any card was drawn.
         """
         self.grid.update_unique_sets_on_grid()
+        drew = False
 
-        if self.grid.is_missing_cards_on_grid():
-            _ = self.grid.draw_cards_if_possible()
+        if self.grid.is_missing_cards_on_grid() and self.grid.draw_cards_if_possible():
+            drew = True
             self.grid.update_unique_sets_on_grid()
 
-        while not self.grid.has_unique_sets_on_grid():
-            if not self.grid.draw_cards_if_possible():
-                break
+        while not self.grid.has_unique_sets_on_grid() and self.grid.draw_cards_if_possible():
+            drew = True
             self.grid.update_unique_sets_on_grid()
-
-        self.toggle_timer(enable_pause)
 
         if self.is_game_ended():
             self._game_state = GameState.ENDED
+        return drew
 
-    def resume_players_penalty(self) -> None:
-        """Shifts every player's penalty clock forward by the last pause duration."""
-        for player in self._players:
-            _ = player.resume_penalty(self._elapsed_time_during_pause)
+    def update_game(self, enable_pause: bool = False) -> None:
+        """Refreshes the grid (drawing cards as needed) and starts, pauses or resumes the game.
 
-    def toggle_timer(self, enable_pause: bool = False) -> None:
-        """Pauses or resumes the game timer.
+        Drawing cards starts a new round. Asking a RUNNING game to run, or a PAUSED game to pause,
+        leaves the round clock untouched.
 
         Args:
             enable_pause (bool, optional): Whether to pause the game. Defaults to False.
         """
-        current_time = time.time()
-
-        if enable_pause:
-            self._game_state = GameState.PAUSED
-
-            self._timer_paused = current_time
-            self._elapsed_time_before_pause = (
-                self._elapsed_time_before_pause + self._timer_paused - self._timer
-            )
-
+        drew = self._refill_grid()
+        if self._game_state == GameState.ENDED:
             return
 
-        if self._timer_paused != 0:
-            self._elapsed_time_during_pause = (
-                self._elapsed_time_during_pause + current_time - self._timer_paused
-            )
+        self.toggle_timer(enable_pause)
+        if drew:
+            self.reset_timer()
 
+    def toggle_timer(self, enable_pause: bool = False) -> None:
+        """Pauses or starts/resumes the game timer.
+
+        Resuming shifts every penalty by the length of the pause that just ended, so paused time
+        doesn't count towards serving it.
+
+        Args:
+            enable_pause (bool, optional): Whether to pause the game. Defaults to False.
+        """
+        if self._game_state in {GameState.ENDED, GameState.UNDEFINED}:
+            return
+
+        if enable_pause:
+            self._clock.pause()
+            self._game_state = GameState.PAUSED
+            return
+
+        pause_seconds = self._clock.run()
+        for player in self._players:
+            _ = player.resume_penalty(pause_seconds)
         self._game_state = GameState.RUNNING
 
-        self.resume_players_penalty()
-
-        self._timer = current_time
-        self._timer_paused = 0
-
     def reset_timer(self) -> None:
-        """Resets the round timer and pause bookkeeping."""
-        self._timer = time.time()
-        self._timer_paused = 0
-        self._elapsed_time_before_pause = 0
-        self._elapsed_time_during_pause = 0
+        """Starts a new round: its clock restarts from 0 (now if RUNNING, else at the resume)."""
+        self._clock.new_round()
 
     def is_game_ended(self) -> bool:
         """Checks whether the game has ended (no cards left, no set on the grid).
@@ -300,48 +319,3 @@ class Game:
             str: Name of the current :class:`GameState`.
         """
         return self._game_state.name
-
-
-def main() -> None:
-    """Runs a scripted demo game between a single AI player and itself."""
-    set_game = Game(Grid())
-    _ = set_game.add_player("", is_ai=True)
-
-    ai_player: Player | None = None
-    ai_player_name = ""
-
-    players = set_game.get_players()
-    if players and players[0].is_ai:
-        ai_player = players[0]
-        ai_player_name = ai_player.name
-
-    submit_status = True
-
-    while set_game.get_game_state() != GameState.ENDED.name:
-        if submit_status:
-            set_game.update_game(enable_pause=False)
-
-        print(f"Grid Layout:\n{set_game.grid.grid_as_str()}\n")
-        print(f"Deck has {set_game.grid.get_number_cards_left_in_deck()} cards left")
-
-        # Simulating brain speed (I know, this one is very fast)
-        time.sleep(0.5)
-
-        # Simulating pause
-        set_game.update_game(enable_pause=True)
-        time.sleep(0.5)
-        set_game.update_game(enable_pause=False)
-
-        submit_result = set_game.submit_set_from_player_name(ai_player_name)
-        submit_status = submit_result.status
-        if submit_status:
-            print(f"Player {ai_player_name} found a set: {submit_result.cards_set}\n")
-
-    if ai_player is not None:
-        print(f"\nPlayer {ai_player_name} stats:")
-        for key, value in ai_player.get_stats().model_dump().items():
-            print(f"{key}: {value}")
-
-
-if __name__ == "__main__":
-    main()

@@ -5,11 +5,35 @@
 @rules: https://en.wikipedia.org/wiki/Set_(card_game)#Games
 """
 
+import dataclasses
 import enum
+from typing import TYPE_CHECKING, Annotated, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    RootModel,
+    StrictInt,
+    StringConstraints,
+)
 
 from pyset.modules.game.models import PlayerStats
+
+if TYPE_CHECKING:
+    from pydantic import ValidationInfo
+
+#: Cards in a submitted set. The API only deals classic grids (``Grid()``: 4 features of 3
+#: flavors), whose sets are always 3 cards.
+SET_SIZE = 3
+#: Fewest characters in a new player's name, as the frontend asks (``PlayerCRUD.vue``).
+PLAYER_NAME_MIN_CHARS = 3
+#: ``#rrggbb``: what the frontend's ``<input type="color">`` sends. The color ends up in a
+#: ``style`` attribute, so anything else (``red;background:url(...)``) is refused.
+HEX_COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
+#: Color of a player added without one.
+DEFAULT_PLAYER_COLOR = "#000000"
 
 
 class ApiError(enum.StrEnum):
@@ -22,15 +46,109 @@ class ApiError(enum.StrEnum):
     PARAMS_ERROR = "PARAMS_ERROR"
     MAX_SESSIONS_REACHED = "MAX_SESSIONS_REACHED"
     INVALID_GAME_ID = "INVALID_GAME_ID"
-    GAME_ID_ALREADY_EXISTS = "GAME_ID_ALREADY_EXISTS"
     GAME_ID_DOES_NOT_EXIST = "GAME_ID_DOES_NOT_EXIST"
     NOT_ALLOWED = "NOT_ALLOWED"
     INVALID_PLAYER_NAME = "INVALID_PLAYER_NAME"
     PLAYER_NOT_FOUND = "PLAYER_NOT_FOUND"
-    SET_NOT_FOUND = "SET_NOT_FOUND"
+    PLAYER_UNDER_PENALTY = "PLAYER_UNDER_PENALTY"
     CARDS_NOT_FOUND = "CARDS_NOT_FOUND"
     INVALID_SECRET = "INVALID_SECRET"
+    NOT_FOUND = "NOT_FOUND"
     INTERNAL_ERROR = "INTERNAL_ERROR"
+
+
+#
+# REQUEST VALIDATION
+#
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class RequestLimits:
+    """Configured length limits, passed as the pydantic ``context`` of every request validation.
+
+    The limits come from :class:`pyset.modules.misc.models.AppConfig`, known only at runtime, so
+    they can't be static ``Field`` bounds.
+    """
+
+    player_name_max_chars: int
+    session_name_max_chars: int
+
+
+def _limits(info: "ValidationInfo") -> RequestLimits:
+    """Returns the limits a request is validated against.
+
+    Args:
+        info (ValidationInfo): Pydantic's validation info, whose context holds the limits.
+
+    Returns:
+        RequestLimits: The limits.
+
+    Raises:
+        TypeError: If the request was validated without a :class:`RequestLimits` context, a
+            programming error that must not pass silently as "no limit".
+    """
+    context = info.context
+    if not isinstance(context, RequestLimits):
+        raise TypeError("Request models must be validated with a RequestLimits context")
+    return context
+
+
+def _at_most(value: str, max_chars: int) -> str:
+    """Rejects a value longer than `max_chars`.
+
+    Args:
+        value (str): The (already stripped) value.
+        max_chars (int): Longest value allowed.
+
+    Returns:
+        str: `value`, unchanged.
+
+    Raises:
+        ValueError: If `value` is too long (pydantic turns it into a validation error).
+    """
+    if len(value) > max_chars:
+        raise ValueError(f"must be at most {max_chars} characters")
+    return value
+
+
+def _check_player_name(value: str, info: "ValidationInfo") -> str:
+    """Bounds a player name by ``PLAYER_NAME_MAX_CHARS``.
+
+    Args:
+        value (str): The stripped name.
+        info (ValidationInfo): Pydantic's validation info.
+
+    Returns:
+        str: `value`, unchanged.
+    """
+    return _at_most(value, _limits(info).player_name_max_chars)
+
+
+def _check_session_text(value: str, info: "ValidationInfo") -> str:
+    """Bounds a game id or game secret by ``SESSION_NAME_MAX_CHARS``.
+
+    Args:
+        value (str): The stripped value.
+        info (ValidationInfo): Pydantic's validation info.
+
+    Returns:
+        str: `value`, unchanged.
+    """
+    return _at_most(value, _limits(info).session_name_max_chars)
+
+
+#: A player name: stripped, not blank, at most ``PLAYER_NAME_MAX_CHARS``.
+PlayerName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1), AfterValidator(_check_player_name)
+]
+#: A game id or game secret: stripped, at most ``SESSION_NAME_MAX_CHARS`` (may be empty).
+SessionText = Annotated[
+    str, StringConstraints(strip_whitespace=True), AfterValidator(_check_session_text)
+]
+#: A player color, ``#rrggbb``.
+HexColor = Annotated[str, StringConstraints(pattern=HEX_COLOR_PATTERN)]
+#: The cards of a submitted set: exactly ``SET_SIZE`` integers (no bools, floats or strings).
+CardSet = Annotated[list[StrictInt], Field(min_length=SET_SIZE, max_length=SET_SIZE)]
 
 
 #
@@ -38,55 +156,59 @@ class ApiError(enum.StrEnum):
 #
 
 
-class BaseGameRequest(BaseModel):
+class RequestModel(BaseModel):
+    """Base of every request payload.
+
+    ``hide_input_in_errors`` keeps the raw input (secrets included) out of validation error
+    messages, which get logged.
+    """
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        populate_by_name=True, hide_input_in_errors=True
+    )
+
+
+class BaseGameRequest(RequestModel):
     """Common payload shape shared by every session-scoped endpoint."""
 
-    model_config = ConfigDict(populate_by_name=True)
-
-    game_id: str = Field(default="", alias="gameID")
-    game_secret: str = Field(default="", alias="gameSecret")
+    game_id: SessionText = Field(default="", alias="gameID")
+    game_secret: SessionText = Field(default="", alias="gameSecret", repr=False)
 
 
-class DeleteRunningGamesRequest(BaseModel):
+class DeleteRunningGamesRequest(RequestModel):
     """Payload for the admin ``delete_running_games`` endpoint."""
 
-    secret: str = ""
+    secret: str = Field(default="", repr=False)
 
 
 class AddPlayerRequest(BaseGameRequest):
     """Payload for ``add_player``."""
 
-    name: str = ""
-    color: str = "#000000"
+    name: PlayerName
+    color: HexColor = DEFAULT_PLAYER_COLOR
 
 
 class RemovePlayerRequest(BaseGameRequest):
     """Payload for ``remove_player``."""
 
-    name: str = ""
+    name: PlayerName
 
 
 class SubmitSetRequest(BaseGameRequest):
     """Payload for ``submit_set``."""
 
-    model_config = ConfigDict(populate_by_name=True)
-
-    player_name: str = Field(default="", alias="playerName")
-    cards_set: list[int] = Field(default_factory=list, alias="set")
+    player_name: PlayerName = Field(alias="playerName")
+    cards_set: CardSet = Field(alias="set")
 
 
 class ApplyPenaltyRequest(BaseGameRequest):
     """Payload for ``apply_penalty``."""
 
-    model_config = ConfigDict(populate_by_name=True)
-
-    player_name: str = Field(default="", alias="playerName")
+    player_name: PlayerName = Field(alias="playerName")
 
 
 class ChangeGameStateRequest(BaseGameRequest):
     """Payload for ``change_game_state``."""
-
-    model_config = ConfigDict(populate_by_name=True)
 
     enable_pause: bool = Field(default=False, alias="enablePause")
 
@@ -144,12 +266,6 @@ class SubmitSetResponse(ApiResponse):
     game_state: str = ""
 
 
-class ApplyPenaltyResponse(ApiResponse):
-    """Response for ``apply_penalty``."""
-
-    game_state: str = ""
-
-
 class GameGridResponse(ApiResponse):
     """Response shape shared by ``change_game_state`` and ``get_game``."""
 
@@ -159,7 +275,7 @@ class GameGridResponse(ApiResponse):
 
 
 class GameStateResponse(ApiResponse):
-    """Response for ``get_game_state`` and ``reset_game``."""
+    """Response for ``get_game_state``, ``reset_game`` and ``apply_penalty``."""
 
     game_state: str = ""
 
@@ -176,25 +292,4 @@ class StatusEnumResponse(RootModel[dict[str, str]]):
 
 
 class PublicConfigResponse(RootModel[dict[str, object]]):
-    """Secret-free view of :class:`pyset.modules.misc.models.AppConfig`, returned flat (no envelope)."""
-
-
-#
-# INTERNAL SANITY-CHECK RESULT
-#
-
-
-class SanityCheckSuccess[ReqT: BaseModel](BaseModel):
-    """Successful outcome of :meth:`ViewModelApp._sanity_check`, carrying the parsed request."""
-
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
-    game_id: str = ""
-    game_secret: str = ""
-    request: ReqT
-
-
-class SanityCheckFailure(BaseModel):
-    """Failed outcome of :meth:`ViewModelApp._sanity_check`."""
-
-    error: ApiError
+    """Secret-free view of :class:`pyset.modules.misc.models.AppConfig`, flat (no envelope)."""
