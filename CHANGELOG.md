@@ -9,34 +9,60 @@ from package metadata at runtime.
 
 ## Unreleased
 
-- Error messages are plain words ("Wrong game password", "The server is
-  full, try again later", "You are still under penalty"...) instead of
-  "Request failed: <CODE>"; an unknown code is still shown as it is. An
-  answer that isn't the server's JSON (e.g. the host's 502 page while the
-  server restarts) and a call taking over 10 s are reported as such.
-- When the server can't send its config at startup, the app says so instead
-  of running on built-in limits that no longer matched the server's.
-- The frontend calls its API on its own origin only: `npm run dev` now
-  proxies `/api` to the backend on `:10000`, instead of the page guessing
-  the backend's address from its host name.
-- Accessibility: cards are buttons named by their features ("three solid
-  red diamonds") that report their selection, form inputs and progress bars
-  have labels, the delete button names its player, and the color swatch is
-  no longer an empty button.
-- Frontend tooling: ESLint (`npm run lint`, Nuxt's recommended rules),
-  `node --test` unit tests (`npm run test:unit`) and a GitHub workflow
-  (`frontend-ci.yml`) that lints, tests and builds the frontend on Node 24.
-  `npm run preview` is gone: it can't reach the API (the dev proxy only runs
-  in `npm run dev`); Flask or gunicorn serving `flask/dist` is the real preview.
-- Deployment: the documented Render build command chains its steps with `&&`
-  (a failed step used to be hidden by the final `cd ..`) and uses `npm ci`.
-- `.dockerignore` also leaves out `flask/node_modules`, `flask/.nuxt` and
-  `flask/dist`.
-- Frontend fixes:
-  - A wrong set is penalised once, by the server: the score no longer shows
-    two calls and two failed sets, and the penalty no longer restarts.
+- Game rules, enforced strictly by the server:
+  - A set is exactly 3 distinct cards on the board (1 or 2 cards, 4-card
+    groups and repeated cards no longer score), and can only be submitted
+    while the game runs.
+  - A wrong set is penalised once, by the server: the frontend no longer
+    adds a second penalty, so the score no longer shows two calls and two
+    failed sets, and the penalty no longer restarts. Letting the submit time
+    run out is still penalised.
+  - A penalty lasts exactly `PENALTY_TIMEOUT_SECONDS` of play: pauses don't
+    count, and one applied while the game is paused, or before it starts,
+    runs from the resume or start. Pausing and resuming no longer skew
+    answer times either.
+- API:
+  - `submit_set` refusals (game not running, unknown player, player under
+    penalty) now come back as status `ERROR` instead of `SUCCESS`, with no
+    penalty. New error codes: `PLAYER_UNDER_PENALTY` (`submit_set`) and
+    `NOT_FOUND` (unknown `/api/` paths); the old `GAME_ID_ALREADY_EXISTS`
+    and `SET_NOT_FOUND` are gone.
+  - `apply_penalty` for an unknown player answers `PLAYER_NOT_FOUND` instead
+    of an empty error code.
+  - Validation: player colours must be `#rrggbb`; game ids, game passwords
+    and player names are stripped and bounded by the config limits,
+    over-long values are rejected instead of truncated, blank names are
+    rejected, and a submitted set must be exactly 3 integers.
+  - Hardening: request bodies are limited to 4 KiB, unknown `/api/` paths
+    return a JSON 404 (`NOT_FOUND`) and unknown pages an HTTP 404, and
+    secrets are no longer logged.
+  - No more CORS: the API sends no CORS headers, since the frontend is
+    always served from the server's own origin; `flask-cors` is no longer a
+    dependency.
+- Server:
+  - Creating sessions concurrently can no longer exceed `MAX_SESSIONS`.
+  - `PYSET_ADMIN_SECRET` now wins over `SECRET` when both are set (either
+    still beats `config.json`'s `secret`).
+  - `logging_level` is case-insensitive again (`info` is accepted); unknown
+    names are still refused at startup.
+  - The server resolves a relative frontend path against the working
+    directory (it used to start, then answer 500 on every page), and refuses
+    to start when the build lacks its `404.html`.
+  - Faster search for the sets on the board (run whenever the board
+    changes): about 5x faster on 12 cards, 30x on the full deck.
+  - The leftover hard-coded `0.1.0` backend version is gone: the version
+    only comes from `pyproject.toml`.
+- Frontend:
   - The penalty notice is a toast that fades by itself instead of a dialog
     to dismiss.
+  - Error messages are plain words ("Wrong game password", "The server is
+    full, try again later", "You are still under penalty"...) instead of
+    "Request failed: <CODE>"; an unknown code is still shown as it is. An
+    answer that isn't the server's JSON (e.g. the host's 502 page while the
+    server restarts) and a call taking over 10 s are reported as such.
+  - When the server can't send its config at startup, the app says so
+    instead of running on built-in limits that no longer matched the
+    server's.
   - A set sent before the submit time runs out is no longer penalised when
     the network is slow; Submit SET can't be pressed twice for one turn.
   - A failed penalty request no longer leaves the SET buttons stuck.
@@ -47,63 +73,52 @@ from package metadata at runtime.
   - A set refused because the game was paused elsewhere reloads the board.
   - Game ids, game passwords and player names are checked the way the
     server checks them: surrounding spaces don't count, a name that differs
-    from a player's only by spaces is a duplicate, and the fields stop at the
-    configured lengths (`SESSION_NAME_MAX_CHARS`, `PLAYER_NAME_MAX_CHARS`).
+    from a player's only by spaces is a duplicate, and the fields stop at
+    the configured lengths (`SESSION_NAME_MAX_CHARS`,
+    `PLAYER_NAME_MAX_CHARS`).
   - The version and game-count badges no longer show placeholder values
     (`0.1.0`, `/ 10`) while the server starts.
+  - Accessibility: cards are buttons named by their features ("three solid
+    red diamonds") that report their selection, form inputs and progress
+    bars have labels, the delete button names its player, and the color
+    swatch is no longer an empty button.
+  - Light/dark theme toggle next to HELP: follows the OS/browser preference
+    until toggled, then remembers the choice. README screenshots refreshed.
+  - The frontend calls its API on its own origin only: `npm run dev` now
+    proxies `/api` to the backend on `:10000`, instead of the page guessing
+    the backend's address from its host name.
+- Frontend dependencies and tooling:
+  - Node.js 24 (24.15 or later) or 26 is required (was 22 or 24); tested on
+    24.18 and 26.13.
+  - `flask/package-lock.json` is now committed, and the build guide, the
+    Docker image, the release scripts and the documented Render build
+    command install with `npm ci`.
+  - bootstrap-vue-next 1.x, Pinia 4 and their Nuxt modules replace
+    bootstrap-vue-next 0.45 and Pinia 3; the unused `sass`, `sass-loader`,
+    `@popperjs/core` and direct `vite` dependencies are gone (Nuxt brings
+    its own Vite 8), and a build-time `minimatch` advisory is fixed.
+  - ESLint (`npm run lint`, Nuxt's recommended rules), `node --test` unit
+    tests (`npm run test:unit`) and a GitHub workflow (`frontend-ci.yml`)
+    that lints, tests and builds the frontend on Node 24.
+  - `npm run preview` is gone: it can't reach the API (the dev proxy only
+    runs in `npm run dev`); Flask or gunicorn serving `flask/dist` is the
+    real preview.
   - `config.test.json` has an admin `secret`, used by the end-to-end tests.
-- Light/dark theme toggle next to HELP: follows the OS/browser preference
-  until toggled, then remembers the choice. README screenshots refreshed.
-- The game rules are enforced strictly: a set is exactly 3 distinct cards on
-  the board (1 or 2 cards, 4-card groups and repeated cards no longer
-  score), penalties last exactly `PENALTY_TIMEOUT_SECONDS`, pausing and
-  resuming no longer skew answer times, and a set can only be submitted
-  while the game runs.
-- API validation: player colours must be `#rrggbb`; game ids, game
-  passwords and player names are stripped and bounded by the config limits,
-  over-long values are rejected instead of truncated, blank names are
-  rejected, and a submitted set must be exactly 3 integers.
-- API hardening: request bodies are limited to 4 KiB, the API sends no CORS
-  headers any more (the frontend is same-origin; `flask-cors` is dropped), unknown `/api/` paths
-  return a JSON 404 (`NOT_FOUND`) and unknown pages an HTTP 404, and secrets
-  are no longer logged.
-- `submit_set` refusals (game not running, unknown player, player under
-  penalty) now come back as status `ERROR` instead of `SUCCESS`, so the
-  frontend no longer penalises them. New error codes: `PLAYER_UNDER_PENALTY`
-  (`submit_set`) and `NOT_FOUND` (unknown `/api/` paths); the old
-  `GAME_ID_ALREADY_EXISTS` and `SET_NOT_FOUND` are gone.
-- `apply_penalty` for an unknown player answers `PLAYER_NOT_FOUND` instead of an
-  empty error code.
-- A penalty applied while the game is paused, or before it starts, now lasts
-  exactly `PENALTY_TIMEOUT_SECONDS` of play from the resume or start; the
-  part of the pause before it no longer lengthens it.
-- `PYSET_ADMIN_SECRET` now wins over `SECRET` when both are set (either still
-  beats `config.json`'s `secret`).
-- `logging_level` is case-insensitive again (`info` is accepted); unknown names
-  are still refused at startup.
-- The server resolves a relative frontend path against the working directory
-  (it used to start, then answer 500 on every page), and refuses to start
-  when the build lacks its `404.html`.
-- The Docker image builds the frontend with Node 24 (`node:24-alpine`), the
-  major the live instance uses, instead of `node:lts-alpine`. Render is not
-  affected.
-- Frontend: Node.js 24 (24.15 or later) or 26 is required (was 22 or 24).
-  `flask/package-lock.json` is now committed, and the build guide, the Docker
-  image and the release scripts install with `npm ci`. bootstrap-vue-next 1.x,
-  Pinia 4 and their Nuxt modules replace bootstrap-vue-next 0.45 and Pinia 3;
-  the unused `sass`, `sass-loader`, `@popperjs/core` and direct `vite`
-  dependencies are gone (Nuxt brings its own Vite 8), and a build-time
-  `minimatch` advisory is fixed.
-- Creating sessions concurrently can no longer exceed `MAX_SESSIONS`.
-- Faster search for the sets on the board (run whenever the board changes):
-  about 5x faster on 12 cards, 30x on the full deck.
-- The leftover hard-coded `0.1.0` backend version is gone: the version only
-  comes from `pyproject.toml`.
+- Deployment:
+  - The documented Render build command chains its steps with `&&` (a
+    failed step used to be hidden by the final `cd ..`):
+    `pip install -U . && cd flask && npm ci && npm run generate && cd ..`.
+  - The Docker image builds the frontend with Node 24 (`node:24-alpine`),
+    the major the live instance uses, instead of `node:lts-alpine`. Render
+    is not affected.
+  - `.dockerignore` also leaves out `flask/node_modules`, `flask/.nuxt` and
+    `flask/dist`.
 - Tooling: basedpyright replaces mypy, pylint, radon and vulture join Ruff,
   the code is reformatted to double quotes and 100-character lines, and the
-  CI lints the gunicorn configs correctly. The test suite grows from 60 to
-  466 tests, including convention tests (docstrings, dead and duplicated
-  code, complexity, module size).
+  CI lints the gunicorn configs correctly. The Python test suite grows from
+  60 to 464 tests, including convention tests (docstrings, dead and
+  duplicated code, complexity, module size); the Playwright end-to-end suite
+  from 6 to 29 tests, and the frontend gains 4 unit tests.
 
 ## 0.3.0-alpha
 

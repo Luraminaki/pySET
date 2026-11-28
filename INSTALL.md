@@ -31,9 +31,9 @@ natively or via Docker/Rancher.
 ### Node.js
 
 The frontend needs **Node.js 24 or 26** (`flask/package.json` asks for `>=24.15.0 <27.0.0`: 24.15 is
-the oldest Node 24 that Nuxt 4.7 supports; the live instance builds with Node 24.18). Check what you
-have with `node --version`: the plain "latest" packages may already be a newer major version than
-that.
+the oldest Node 24 that Nuxt 4.7 supports; it is tested on Node 24.18, which the live instance
+builds with, and 26.13). Check what you have with `node --version`: the plain "latest" packages
+may already be a newer major version than that.
 
 - **Debian / Ubuntu**
 
@@ -346,8 +346,8 @@ for an open game) and can always answer `PARAMS_ERROR`, `INVALID_GAME_ID` (empty
   `PLAYER_DOES_NOT_EXIST`).
 - A wrong set is a `SUCCESS` with `is_valid: false`: the player gets the penalty, and `error` reads
   `INVALID_SET_PENALTY_APPLIED_TO_<NAME>`; the client must not call `apply_penalty` on top of it
-  (the frontend only calls it when a player lets the submit time run out). A submission the game refuses without playing it is an
-  `ERROR`, with no penalty.
+  (the frontend only calls it when a player lets the submit time run out). A submission the game
+  refuses without playing it is an `ERROR`, with no penalty.
 - `enablePause` defaults to `false` (start or resume); `hard` defaults to `true` (`false` keeps the
   players).
 - Any endpoint answers `INTERNAL_ERROR` if handling the request fails unexpectedly.
@@ -365,22 +365,24 @@ never truncated.
 
 **Other paths.** Any other path under `/api/` gets HTTP 404 with `NOT_FOUND` in the same JSON
 shape; any unknown page gets the frontend's 404 page with an HTTP 404. The API sends no CORS
-headers, so no other origin can read it from a browser. The frontend needs none: the built site is served from the server's own origin, and the Nuxt dev server proxies
-`/api` to the backend (see [Frontend development](#frontend-development)).
+headers, so no other origin can read it from a browser. The frontend needs none: the built site is
+served from the server's own origin, and the Nuxt dev server proxies `/api` to the backend (see [Frontend development](#frontend-development)).
 
 ## TESTING (WebUI - Front)
 
 The frontend has a [Playwright](https://playwright.dev/) end-to-end test suite under
 `flask/tests/e2e/`, covering the full gameplay loop (create/join with and without a password,
 add/remove players, start, hint, submit a set, penalties and the submit deadline, score history,
-soft/hard reset, input limits, a game lost by the backend). It needs
-the Python backend set up (see [above](#install-and-start-guide-server---back)) since Playwright
-starts both the Nuxt dev server (whose `/api` proxy reaches that backend) and the backend itself
-for the run - against `config.test.json` at
-the repo root (same shape as `config.json`, just with a much higher `MAX_SESSIONS` so a full test
-run never hits the session cap, and an admin `secret` the tests use to wipe the sessions), so it
-never collides with a real game you already have open. Don't export `PYSET_ADMIN_SECRET` or
-`SECRET` in the shell you run the tests from: either would override that secret.
+soft/hard reset, input limits, a game lost by the backend). It needs the Python backend set up (see
+[above](#install-and-start-guide-server---back)): Playwright starts both the Nuxt dev server (whose
+`/api` proxy reaches that backend) and the backend itself for the run, against `config.test.json`
+at the repo root (same shape as `config.json`, just with a much higher `MAX_SESSIONS` so a full
+test run never hits the session cap, and an admin `secret` the tests use to wipe the sessions).
+
+- Stop any backend already running on port 10000 first: Playwright refuses to reuse it, since it
+  would run with the wrong config. A running `npm run dev` is reused.
+- Don't export `PYSET_ADMIN_SECRET` or `SECRET` in the shell you run the tests from: either would
+  override that secret.
 
 One-time browser download, from the repo root:
 
@@ -423,8 +425,8 @@ I wrote a `Dockerfile` as a training exercise and for those that want something 
 works beforehand...)
 
 It is an alternative to the native install, not what the live instance runs: the image builds the
-frontend with Node 24 (`node:24-alpine`), then starts `python -m pyset.server_app -c config.json`, i.e. Flask's built-in development
-server, not gunicorn.
+frontend with Node 24 (`node:24-alpine`), then starts `python -m pyset.server_app -c config.json`,
+i.e. Flask's built-in development server, not gunicorn.
 
 ```sh
 cd pySET
