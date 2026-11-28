@@ -29,10 +29,12 @@ class AIDifficultyConfig(BaseModel):
 class AppConfig(BaseSettings):
     """Application configuration, loaded primarily from ``config.json``.
 
-    The ``secret`` field may additionally be supplied via the ``PYSET_ADMIN_SECRET`` environment
-    variable, or a ``.env`` file in the working directory -- either of which takes precedence over
-    ``config.json`` (see :meth:`settings_customise_sources`), so the real value never has to sit in
-    plaintext in a file that gets committed.
+    Every field can be overridden by an environment variable named after its ``config.json`` key
+    (case-insensitive, e.g. ``MAX_SESSIONS``; ``ai`` as JSON), or by the same line in a ``.env``
+    file in the working directory (``flask/`` under gunicorn, whose configs chdir there). Both take
+    precedence over ``config.json`` (see :meth:`settings_customise_sources`). ``secret`` is read
+    from ``PYSET_ADMIN_SECRET`` (or ``SECRET``), so the real value never has to sit in plaintext in
+    a file that gets committed.
 
     Field aliases mirror the exact SCREAMING_SNAKE_CASE keys used in ``config.json`` (and consumed
     verbatim by the Vue frontend via the ``get_config`` endpoint), while the Python-facing attribute

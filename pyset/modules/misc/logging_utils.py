@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shared logging setup for the pySET launcher scripts."""
+"""Logging setup of the pySET server: console plus a rotating log file per process."""
 
 import logging
 import os
@@ -17,7 +17,7 @@ def configure_launcher_logging(
     max_bytes: int = _DEFAULT_MAX_BYTES,
     backup_count: int = _DEFAULT_BACKUP_COUNT,
 ) -> None:
-    """Initialize logging consistently across launcher scripts.
+    """Logs to the console and to a rotating file in the working directory, at INFO level.
 
     The log file is named ``<log_file_stem>-<pid>.log``, one per OS process, rather than one
     shared file: ``RotatingFileHandler``'s rotation (renaming the file once it grows past

@@ -1,3 +1,13 @@
+# Alternative to the native install, for those who want a container: this is NOT how the live
+# instance runs. The live instance is on Render, without Docker, and starts gunicorn with
+# gunicorn/render_app.py (the production config, see INSTALL.md's DEPLOYMENT section). This image
+# instead runs Flask's built-in development server (see CMD below).
+#
+#   docker build -t pyset .
+#   docker run -d -p 10000:10000 -e PYSET_ADMIN_SECRET="some-long-random-value" pyset
+
+# Stage 1: build the frontend. flask/package.json asks for Node >=22 <25; `lts` follows Node's
+# current LTS line.
 FROM node:lts-alpine AS buildfront
 
 COPY ./flask /flask
@@ -8,6 +18,7 @@ RUN npm install
 RUN npm run generate
 
 
+# Stage 2: the Python server, with the built frontend only (no Node.js, no dev tools).
 FROM python:3.12-bullseye
 ENV PYTHONUNBUFFERED 1
 
@@ -20,10 +31,15 @@ COPY config.json ./
 COPY README.md ./
 COPY pyproject.toml ./
 
+# Non-editable install: the app is started from / below, so `pyset` is imported from /pyset,
+# next to /flask/dist, which is where it looks for the built frontend.
 RUN python3 -m venv .venv
 RUN .venv/bin/pip install --upgrade pip
 RUN .venv/bin/pip install -U .
 
+# Flask's development server, not gunicorn. The admin secret comes from the environment
+# (`-e PYSET_ADMIN_SECRET=...`): no .env file is copied into the image. Logs go to the console and to
+# /pySET-<pid>.log.
 CMD [ ".venv/bin/python3", "-m", "pyset.server_app", "-c", "config.json" ]
 
 EXPOSE 10000

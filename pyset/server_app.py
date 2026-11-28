@@ -37,23 +37,25 @@ def create_app(
 ) -> Flask:
     """Builds and configures the Flask application.
 
-    See :class:`pyset.modules.misc.models.AppConfig` for how the admin secret can be supplied via
-    the environment / a ``.env`` file instead of ``config.json``.
+    See :class:`pyset.modules.misc.models.AppConfig` for how the environment / a ``.env`` file
+    override ``config.json`` (the admin secret included). The log file is created in the working
+    directory (see :func:`pyset.modules.misc.logging_utils.configure_launcher_logging`).
 
     Args:
         config (str, optional): Path to the JSON configuration file. Defaults to 'config.json'.
         scheme (str, optional): Unused; accepted because the gunicorn configs' ``wsgi_app`` passes
             it. Defaults to 'https://'.
         subdomain (str, optional): Unused, like `scheme`. Defaults to 'localhost'.
-        dist_path (str, optional): Path to the built frontend (``flask/dist``). Defaults to the
-            real build output next to this repo -- override in tests that don't need the actual
-            frontend build.
+        dist_path (str, optional): Absolute path to the built frontend. Defaults to ``flask/dist``
+            next to the directory the ``pyset`` package was imported from (the repo root when
+            started from there) -- override in tests that don't need the actual frontend build.
 
     Returns:
         Flask: The configured Flask application.
 
     Raises:
-        FileNotFoundError: If the built frontend directory doesn't exist.
+        FileNotFoundError: If `config` or the built frontend directory doesn't exist.
+        pydantic.ValidationError: If `config` holds an invalid value.
     """
     del scheme, subdomain  # see Args: kept so the deployed wsgi_app call stays valid
 

@@ -1,36 +1,20 @@
-# Nuxt 3 Minimal Starter
+# pySET frontend
 
-Look at the [Nuxt 3 documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
+The pySET WebUI: [Nuxt 4](https://nuxt.com/docs/getting-started/introduction), Vue 3, Pinia and
+bootstrap-vue-next, built as a static site (`ssr: false`) that the Python server serves from
+`flask/dist`. It needs Node.js 22 or 24 (see `engines` in `package.json`) and uses npm.
 
-## Setup
+The full setup (prerequisites, backend, running, tests) lives in [INSTALL.md](../INSTALL.md).
 
-Make sure to install the dependencies:
+## Commands
 
-```bash
-# yarn
-yarn install
-```
+Run from this directory (`flask/`):
 
-## Development Server
-
-Start the development server on `http://localhost:3000`
-
-```bash
-yarn dev
-```
-
-## Production
-
-Build the application for production:
-
-```bash
-yarn build
-```
-
-Locally preview production build:
-
-```bash
-yarn preview
-```
-
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
+| Command                    | What it does                                                            |
+|----------------------------|-------------------------------------------------------------------------|
+| `npm install`              | Installs the dependencies                                               |
+| `npm run generate`         | Builds the static site into `flask/dist`, which the server serves        |
+| `npm run dev`              | Nuxt dev server on `http://localhost:3000`, calling the backend on `:10000` |
+| `npm run test:e2e`         | Playwright end-to-end tests (starts the dev server and the backend)     |
+| `npm run test:e2e:ui`      | Same, in Playwright's interactive UI mode                               |
+| `npm run test:e2e:report`  | Reopens the HTML report of the last run                                 |

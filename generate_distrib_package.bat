@@ -1,6 +1,9 @@
 @echo off
 setlocal EnableDelayedExpansion
 
+REM Run from the root of an existing clone: it checks out BRANCH_OR_TAG there (fetching from that
+REM clone's own remotes), builds the frontend and zips the release into %DEST%.
+REM TODO(dead?): REPO and INSTALL_DIR are not used by anything below (no clone is made).
 SET SEVENZIP_EXE=C:\Program Files\7-Zip\7z.exe
 SET REPO=git@github.com:Luraminaki/pySET.git
 SET BRANCH_OR_TAG=main
@@ -14,7 +17,7 @@ IF NOT EXIST "%SEVENZIP_EXE%" (
 )
 
 
-echo Generating %DEST% from %BRANCH_OR_TAG% from repository %REPO%
+echo Generating %DEST% from %BRANCH_OR_TAG% of the current clone
 git "fetch" "--all" "-p"
 git "checkout" %BRANCH_OR_TAG%
 git "pull"
@@ -30,6 +33,7 @@ call cmd /C ""%SEVENZIP_EXE%" a -tzip %DEST% "INSTALL.md""
 call cmd /C ""%SEVENZIP_EXE%" a -tzip %DEST% "pyproject.toml""
 call cmd /C ""%SEVENZIP_EXE%" a -tzip %DEST% "config.json""
 call cmd /C ""%SEVENZIP_EXE%" a -tzip %DEST% ".env.example""
+REM pyset/* is taken as is, so any __pycache__ directories under it end up in the zip too.
 call cmd /C ""%SEVENZIP_EXE%" a -tzip %DEST% "pyset/*""
 call cmd /C ""%SEVENZIP_EXE%" a -tzip %DEST% "gunicorn/*.py""
 call cmd /C ""%SEVENZIP_EXE%" a -tzip %DEST% "flask/dist/*""

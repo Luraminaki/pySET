@@ -7,6 +7,39 @@ follows [Semantic Versioning](https://semver.org/); the project is still
 The current version lives in [pyproject.toml](pyproject.toml) and is read
 from package metadata at runtime.
 
+## Unreleased
+
+- Light/dark theme toggle next to HELP: follows the OS/browser preference
+  until toggled, then remembers the choice. README screenshots refreshed.
+- The game rules are enforced strictly: a set is exactly 3 distinct cards on
+  the board (1 or 2 cards, 4-card groups and repeated cards no longer
+  score), penalties last exactly `PENALTY_TIMEOUT_SECONDS`, pausing and
+  resuming no longer skew answer times, and a set can only be submitted
+  while the game runs.
+- API validation: player colours must be `#rrggbb`; game ids, game
+  passwords and player names are stripped and bounded by the config limits,
+  over-long values are rejected instead of truncated, blank names are
+  rejected, and a submitted set must be exactly 3 integers.
+- API hardening: request bodies are limited to 4 KiB, cross-origin calls are
+  limited to `localhost` and `127.0.0.1` origins, unknown `/api/` paths
+  return a JSON 404 (`NOT_FOUND`) and unknown pages an HTTP 404, and secrets
+  are no longer logged.
+- `submit_set` refusals (game not running, unknown player, player under
+  penalty) now come back as status `ERROR` instead of `SUCCESS`, so the
+  frontend no longer penalises them. New error codes: `PLAYER_UNDER_PENALTY`
+  (`submit_set`) and `NOT_FOUND` (unknown `/api/` paths); the old
+  `GAME_ID_ALREADY_EXISTS` and `SET_NOT_FOUND` are gone.
+- Creating sessions concurrently can no longer exceed `MAX_SESSIONS`.
+- Faster search for the sets on the board (run whenever the board changes):
+  about 5x faster on 12 cards, 30x on the full deck.
+- The leftover hard-coded `0.1.0` backend version is gone: the version only
+  comes from `pyproject.toml`.
+- Tooling: basedpyright replaces mypy, pylint, radon and vulture join Ruff,
+  the code is reformatted to double quotes and 100-character lines, and the
+  CI lints the gunicorn configs correctly. The test suite grows from 60 to
+  440 tests, including convention tests (docstrings, dead and duplicated
+  code, complexity, module size).
+
 ## 0.3.0-alpha
 
 - Room visibility & password protection.
