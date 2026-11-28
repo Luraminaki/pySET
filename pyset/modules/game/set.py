@@ -5,7 +5,6 @@
 @rules: https://en.wikipedia.org/wiki/Set_(card_game)#Games
 """
 
-import math
 import random
 from itertools import combinations
 from typing import TYPE_CHECKING
@@ -21,8 +20,6 @@ if TYPE_CHECKING:
 MIN_FLAVORS = 2
 #: Most flavors a feature may have: a card is encoded as one decimal digit per feature.
 MAX_FLAVORS = 9
-#: Cards in a pair: in the classic game any two cards complete exactly one set.
-PAIR_SIZE = 2
 #: Fewest flavors per feature for which ``rows - 1`` cards have a single completing card (with
 #: 2 flavors, one card is completed both by itself and by its opposite on every feature).
 MIN_FLAVORS_TO_COMPLETE = 3
@@ -266,22 +263,6 @@ class Grid:  # pylint: disable=too-many-instance-attributes  # one deck model
         return list(self._cards_on_grid)
 
     # TODO(dead?): only the tests call it, to cross-check the brute-force count of sets.
-    def get_size_all_time_unique_sets(self) -> int:
-        """Returns the number of possible sets one can make from the whole deck.
-
-        Returns:
-            int: Number of possible sets from the whole deck.
-        """
-        n = self._rows**self._cols
-        sub_valid = 0
-
-        cptr = self._rows - 1
-        while cptr >= PAIR_SIZE:
-            sub_valid = sub_valid + math.comb(n, cptr)
-            cptr = cptr - 1
-
-        return int(sub_valid / self._rows)
-
     def get_unique_sets_on_grid(self) -> list[list[int]]:
         """Returns the unique set(s) found from the playground.
 

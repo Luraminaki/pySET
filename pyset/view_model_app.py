@@ -102,6 +102,25 @@ class ViewModelApp:
         logger.debug("%s: %r", LogEvent.DATA_RECEIVED.value, request)
         return request
 
+    def _parse_game_request[ReqT: BaseGameRequest](
+        self, request_model: type[ReqT], params: bytes | str | None
+    ) -> ReqT | ApiResponse:
+        """Parses a request that names a game, refusing one without a game id.
+
+        Args:
+            request_model (type[ReqT]): Pydantic model the payload is parsed into.
+            params (bytes | str | None): Raw JSON payload.
+
+        Returns:
+            ReqT | ApiResponse: The request, or the error envelope to answer with.
+        """
+        request = self._parse(request_model, params)
+        if isinstance(request, ApiError):
+            return error_response(request)
+        if not request.game_id:
+            return error_response(ApiError.INVALID_GAME_ID)
+        return request
+
     def _with_session[ReqT: BaseGameRequest](
         self,
         request_model: type[ReqT],
@@ -121,11 +140,9 @@ class ViewModelApp:
         Returns:
             ApiResponse: The result of `action`, or the error envelope.
         """
-        request = self._parse(request_model, params)
-        if isinstance(request, ApiError):
-            return error_response(request)
-        if not request.game_id:
-            return error_response(ApiError.INVALID_GAME_ID)
+        request = self._parse_game_request(request_model, params)
+        if isinstance(request, ApiResponse):
+            return request
 
         with self.sessions.locked(request.game_id) as session:
             if session is None:
@@ -192,11 +209,9 @@ class ViewModelApp:
         Returns:
             ApiResponse: Outcome of the operation.
         """
-        request = self._parse(BaseGameRequest, params)
-        if isinstance(request, ApiError):
-            return error_response(request)
-        if not request.game_id:
-            return error_response(ApiError.INVALID_GAME_ID)
+        request = self._parse_game_request(BaseGameRequest, params)
+        if isinstance(request, ApiResponse):
+            return request
 
         def build_session() -> GameSession:
             """Builds the new session, protected by the request's secret.

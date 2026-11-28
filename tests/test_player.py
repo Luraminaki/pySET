@@ -2,6 +2,8 @@
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from pyset.modules.game.player import Player
 from tests.game_support import ALICE, PAUSE_SECONDS, PENALTY_SECONDS
 
@@ -81,14 +83,13 @@ def test_submit_set_invalid_applies_a_penalty(fake_clock: "FakeClock") -> None:
 
     stats = player.get_stats()
     assert (stats.calls, stats.number_valid_sets, stats.number_invalid_sets) == (1, 0, 1)
-    assert player.get_last_penalty() == fake_clock.now
+    assert player.is_under_penalty(PENALTY_SECONDS) is True
 
 
 def test_never_penalized_player_is_free() -> None:
-    """Without any penalty, a player is never blocked and has no penalty stamp."""
+    """Without any penalty, a player is never blocked."""
     player = Player(ALICE)
 
-    assert player.get_last_penalty() is None
     assert player.is_under_penalty(PENALTY_SECONDS) is False
 
 
@@ -110,7 +111,8 @@ def test_resume_penalty_is_a_noop_when_never_penalized() -> None:
     assert player.resume_penalty(elapsed_time_during_pause=PAUSE_SECONDS) is None
 
 
-def test_resume_penalty_shifts_the_penalty_clock_forward(fake_clock: "FakeClock") -> None:
+@pytest.mark.usefixtures("fake_clock")
+def test_resume_penalty_shifts_the_penalty_clock_forward() -> None:
     """The penalty stamp moves forward by the pause length."""
     player = Player(ALICE)
     penalized_at = player.apply_penalty()
@@ -118,4 +120,3 @@ def test_resume_penalty_shifts_the_penalty_clock_forward(fake_clock: "FakeClock"
     assert player.resume_penalty(elapsed_time_during_pause=PAUSE_SECONDS) == (
         penalized_at + PAUSE_SECONDS
     )
-    assert player.get_last_penalty() == fake_clock.now + PAUSE_SECONDS

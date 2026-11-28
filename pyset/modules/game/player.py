@@ -86,14 +86,6 @@ class Player:  # pylint: disable=too-many-instance-attributes  # 4 identity + 4 
 
         return found_valid
 
-    def get_last_penalty(self) -> float | None:
-        """Returns the timestamp of the last penalty applied to this player.
-
-        Returns:
-            float | None: ``time.monotonic()`` stamp, or None if no penalty was ever applied.
-        """
-        return self._last_penalty
-
     def is_under_penalty(self, penalty_time: float) -> bool:
         """Checks whether this player is still blocked by their last penalty.
 

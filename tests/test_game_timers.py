@@ -50,18 +50,15 @@ def _stats(game: Game, player_index: int = 0) -> "PlayerStats":
     return game.get_players()[player_index].get_stats()
 
 
-def _penalized_alice(clock: "FakeClock") -> Game:
-    """Starts a PENALTY_SECONDS game and penalizes Alice now.
-
-    Args:
-        clock: The fake clock (taken so the caller's game runs on it).
+def _penalized_alice() -> Game:
+    """Starts a PENALTY_SECONDS game and penalizes Alice now (callers run on the fake clock).
 
     Returns:
         Game: The running game.
     """
     game = started_game(ALICE, penalty=PENALTY_SECONDS)
     _ = game.apply_penalty_from_player_name(ALICE)
-    assert game.get_players()[0].get_last_penalty() == clock.now
+    assert game.get_players()[0].is_under_penalty(PENALTY_SECONDS) is True
     return game
 
 
@@ -78,17 +75,30 @@ def _pause_for(game: Game, clock: "FakeClock", seconds: float) -> None:
     game.update_game(enable_pause=False)
 
 
+def _alice_answers_after(game: Game, clock: "FakeClock", seconds: float) -> list[int]:
+    """Lets time pass, then has Alice submit the first set on the board.
+
+    Args:
+        game: A game Alice plays in.
+        clock: The fake clock.
+        seconds: Time Alice takes to find the set.
+
+    Returns:
+        list[int]: Alice's answer times after the submission.
+    """
+    clock.advance(seconds)
+    _ = game.submit_set_from_player_name(ALICE, first_set(game))
+    return _stats(game).answers_time
+
+
 # --- Answer times -------------------------------------------------------------------------------
 
 
 def test_answer_time_counts_from_the_game_start(fake_clock: "FakeClock") -> None:
     """The first answer time is the time since the start."""
     game = started_game(ALICE)
-    fake_clock.advance(FIRST_ANSWER)
 
-    _ = game.submit_set_from_player_name(ALICE, first_set(game))
-
-    assert _stats(game).answers_time == [FIRST_ANSWER]
+    assert _alice_answers_after(game, fake_clock, FIRST_ANSWER) == [FIRST_ANSWER]
 
 
 def test_each_valid_set_starts_a_new_round(fake_clock: "FakeClock") -> None:
@@ -97,11 +107,10 @@ def test_each_valid_set_starts_a_new_round(fake_clock: "FakeClock") -> None:
     fake_clock.advance(FIRST_ANSWER)
     _ = game.submit_set_from_player_name(ALICE, first_set(game))
     game.update_game(enable_pause=False)  # What the API does after every submission
-    fake_clock.advance(SECOND_ANSWER)
 
-    _ = game.submit_set_from_player_name(ALICE, first_set(game))
+    answers = _alice_answers_after(game, fake_clock, SECOND_ANSWER)
 
-    assert _stats(game).answers_time == [FIRST_ANSWER, SECOND_ANSWER]
+    assert answers == [FIRST_ANSWER, SECOND_ANSWER]
 
 
 def test_pausing_a_new_game_does_not_count_time_before_the_start(fake_clock: "FakeClock") -> None:
@@ -111,11 +120,8 @@ def test_pausing_a_new_game_does_not_count_time_before_the_start(fake_clock: "Fa
     _ = game.add_player(ALICE)
     game.update_game(enable_pause=True)
     game.update_game(enable_pause=False)
-    fake_clock.advance(FIRST_ANSWER)
 
-    _ = game.submit_set_from_player_name(ALICE, first_set(game))
-
-    assert _stats(game).answers_time == [FIRST_ANSWER]
+    assert _alice_answers_after(game, fake_clock, FIRST_ANSWER) == [FIRST_ANSWER]
 
 
 def test_paused_time_is_left_out_of_the_answer_time(fake_clock: "FakeClock") -> None:
@@ -123,11 +129,10 @@ def test_paused_time_is_left_out_of_the_answer_time(fake_clock: "FakeClock") -> 
     game = started_game(ALICE)
     fake_clock.advance(FIRST_ANSWER)
     _pause_for(game, fake_clock, LONG_PAUSE_SECONDS)
-    fake_clock.advance(SECOND_ANSWER)
 
-    _ = game.submit_set_from_player_name(ALICE, first_set(game))
+    answers = _alice_answers_after(game, fake_clock, SECOND_ANSWER)
 
-    assert _stats(game).answers_time == [FIRST_ANSWER + SECOND_ANSWER]
+    assert answers == [FIRST_ANSWER + SECOND_ANSWER]
 
 
 def test_pausing_twice_counts_the_round_time_once(fake_clock: "FakeClock") -> None:
@@ -149,11 +154,10 @@ def test_a_wrong_set_does_not_restart_the_round_clock(fake_clock: "FakeClock") -
     fake_clock.advance(WRONG_SET_AT)
     _ = game.submit_set_from_player_name(BOB, invalid_triple(game.grid))
     game.update_game(enable_pause=False)  # What the API does after every submission
-    fake_clock.advance(FOUND_AFTER_WRONG_SET)
 
-    _ = game.submit_set_from_player_name(ALICE, first_set(game))
+    answers = _alice_answers_after(game, fake_clock, FOUND_AFTER_WRONG_SET)
 
-    assert _stats(game).answers_time == [WRONG_SET_AT + FOUND_AFTER_WRONG_SET]
+    assert answers == [WRONG_SET_AT + FOUND_AFTER_WRONG_SET]
 
 
 def test_scoring_counts_every_call_and_averages_answer_times(fake_clock: "FakeClock") -> None:
@@ -178,7 +182,7 @@ def test_scoring_counts_every_call_and_averages_answer_times(fake_clock: "FakeCl
 
 def test_penalty_blocks_until_exactly_its_duration(fake_clock: "FakeClock") -> None:
     """A P-second penalty still blocks just before P seconds and is over at exactly P."""
-    game = _penalized_alice(fake_clock)
+    game = _penalized_alice()
 
     fake_clock.advance(PENALTY_SECONDS - EPSILON_SECONDS)
     blocked = game.submit_set_from_player_name(ALICE, first_set(game))
@@ -203,7 +207,7 @@ def test_no_penalty_time_never_blocks(fake_clock: "FakeClock") -> None:
 
 def test_paused_time_does_not_count_towards_a_penalty(fake_clock: "FakeClock") -> None:
     """A pause longer than the penalty doesn't serve it."""
-    game = _penalized_alice(fake_clock)
+    game = _penalized_alice()
     _pause_for(game, fake_clock, LONG_PAUSE_SECONDS)
 
     result = game.submit_set_from_player_name(ALICE, first_set(game))
@@ -213,18 +217,22 @@ def test_paused_time_does_not_count_towards_a_penalty(fake_clock: "FakeClock") -
 
 def test_each_resume_shifts_penalties_by_that_pause_only(fake_clock: "FakeClock") -> None:
     """Two 5 s pauses push a penalty by 10 s in total, not 5 + (5 + 5)."""
-    game = _penalized_alice(fake_clock)
-    penalized_at = fake_clock.now
+    game = _penalized_alice()
+    alice = game.get_players()[0]
 
     _pause_for(game, fake_clock, PAUSE_SECONDS)
     _pause_for(game, fake_clock, PAUSE_SECONDS)
 
-    assert game.get_players()[0].get_last_penalty() == penalized_at + 2 * PAUSE_SECONDS
+    # No running time has passed since the penalty: all of it is still to serve, no more.
+    fake_clock.advance(PENALTY_SECONDS - EPSILON_SECONDS)
+    assert alice.is_under_penalty(PENALTY_SECONDS) is True
+    fake_clock.advance(EPSILON_SECONDS)
+    assert alice.is_under_penalty(PENALTY_SECONDS) is False
 
 
 def test_penalty_ends_after_its_running_time_despite_pauses(fake_clock: "FakeClock") -> None:
     """With two pauses in between, the penalty is over after exactly P running seconds."""
-    game = _penalized_alice(fake_clock)
+    game = _penalized_alice()
     _pause_for(game, fake_clock, PAUSE_SECONDS)
     _pause_for(game, fake_clock, PAUSE_SECONDS)
 

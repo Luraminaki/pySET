@@ -71,6 +71,18 @@ def _store(config: AppConfig) -> SessionStore:
     return SessionStore(config=config, logger=logging.getLogger(__name__))
 
 
+def _full_store_with_an_expired_session() -> SessionStore:
+    """Builds a store capped at two sessions, holding an expired one and an active one.
+
+    Returns:
+        SessionStore: The store: ``GAME_IDS[0]`` expired, ``GAME_IDS[1]`` active.
+    """
+    store = _store(_config(max_sessions=2))
+    _ = store.create_if_missing(GAME_IDS[0], lambda: _make_session(last_accessed=EPOCH))
+    _ = store.create_if_missing(GAME_IDS[1], _make_session)
+    return store
+
+
 def _run_together(targets: "list[Callable[[], object]]") -> None:
     """Runs callables in threads released at the same instant, and waits for all of them.
 
@@ -145,9 +157,7 @@ def test_create_if_missing_refuses_once_full() -> None:
 
 def test_create_if_missing_evicts_expired_sessions_to_make_room() -> None:
     """A full table drops its expired sessions (only those) before refusing."""
-    store = _store(_config(max_sessions=2))
-    _ = store.create_if_missing(GAME_IDS[0], lambda: _make_session(last_accessed=EPOCH))
-    _ = store.create_if_missing(GAME_IDS[1], _make_session)
+    store = _full_store_with_an_expired_session()
 
     outcome, _session = store.create_if_missing(GAME_IDS[2], _make_session)
 
@@ -256,9 +266,7 @@ def test_evict_inactive_is_a_noop_when_not_full(session_store: SessionStore) -> 
 
 def test_evict_inactive_removes_only_stale_sessions_once_full() -> None:
     """Once full, the expired sessions go and the active ones stay."""
-    store = _store(_config(max_sessions=2))
-    _ = store.create_if_missing(GAME_IDS[0], lambda: _make_session(last_accessed=EPOCH))
-    _ = store.create_if_missing(GAME_IDS[1], _make_session)
+    store = _full_store_with_an_expired_session()
 
     store.evict_inactive()
 

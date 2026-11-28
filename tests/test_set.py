@@ -90,7 +90,6 @@ def test_whole_deck_holds_exactly_the_sets_the_rules_define() -> None:
 
     assert len(found) == SETS_IN_DECK
     assert found == expected
-    assert grid.get_size_all_time_unique_sets() == SETS_IN_DECK
 
 
 class _TwoFlavors(enum.Enum):

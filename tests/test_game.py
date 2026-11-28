@@ -160,29 +160,35 @@ def test_submit_set_with_the_same_card_three_times_is_an_invalid_set() -> None:
     assert game.grid.get_displayed_cards() == displayed
 
 
-def test_submit_set_on_a_new_game_is_refused_and_does_not_start_it(game: Game) -> None:
-    """Before the start, a set is not taken and the game stays NEW."""
-    _ = game.add_player(ALICE)
+def _assert_submission_refused(game: Game, state: GameState) -> None:
+    """Submits Alice's first set to a game that isn't running, and checks nothing changes.
+
+    Args:
+        game: A game Alice plays in, in `state`.
+        state: The state the game must keep.
+    """
     displayed = game.grid.get_displayed_cards()
 
     result = game.submit_set_from_player_name(ALICE, first_set(game))
 
     assert (result.status, result.error) == (False, "GAME_NOT_RUNNING")
-    assert game.get_game_state() == GameState.NEW.name
+    assert game.get_game_state() == state.name
     assert game.grid.get_displayed_cards() == displayed
+
+
+def test_submit_set_on_a_new_game_is_refused_and_does_not_start_it(game: Game) -> None:
+    """Before the start, a set is not taken and the game stays NEW."""
+    _ = game.add_player(ALICE)
+
+    _assert_submission_refused(game, GameState.NEW)
 
 
 def test_submit_set_on_a_paused_game_is_refused_and_does_not_resume_it() -> None:
     """During a pause, a set is not taken and the game stays PAUSED."""
     game = started_game(ALICE)
     game.update_game(enable_pause=True)
-    displayed = game.grid.get_displayed_cards()
 
-    result = game.submit_set_from_player_name(ALICE, first_set(game))
-
-    assert (result.status, result.error) == (False, "GAME_NOT_RUNNING")
-    assert game.get_game_state() == GameState.PAUSED.name
-    assert game.grid.get_displayed_cards() == displayed
+    _assert_submission_refused(game, GameState.PAUSED)
 
 
 def test_ai_submission_on_a_board_without_a_set_is_an_invalid_set() -> None:
