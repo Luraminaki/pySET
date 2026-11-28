@@ -403,8 +403,9 @@ Use `npm run test:e2e:ui` for Playwright's interactive UI mode while writing or 
 
 ## DEPLOYMENT (Render)
 
-The [live instance](https://pyset.onrender.com/) runs on [Render](https://render.com/) without
-Docker, with Node 24.18 and Python 3.12.10:
+The [live instance](https://pyset.onrender.com/) runs on [Render](https://render.com/) as a
+plain Python web service (not Docker), Python 3.12, with the Node version set by the service's
+`NODE_VERSION` environment variable (24 or 26, see [Node.js](#nodejs)):
 
 | Setting       | Value                                                                   |
 |---------------|-------------------------------------------------------------------------|
@@ -418,6 +419,14 @@ broken build would be deployed. `npm ci` installs exactly `flask/package-lock.js
 `gunicorn/render_app.py` is the production config. Set the admin secret, if you want one, as a
 `PYSET_ADMIN_SECRET` environment variable of the service (a `.env` file would have to sit in
 `flask/`, see [Configuration](#configuration)).
+
+**On another host.** Nothing above is Render-specific: any platform that runs a build command
+then a start command from the repo root works the same way. It needs Python 3.12+ and Node.js 24
+or 26 at build time (Node isn't needed at runtime: the frontend is built to `flask/dist` and
+served by the backend), the same build and start commands, and incoming traffic on port 10000:
+`render_app.py` binds `0.0.0.0:10000` (Render's default port), so change `bind` there if the
+host imposes another. Keep one worker (games live in that process's memory); the host's own
+environment variables play the role of `.env`.
 
 ## DOCKER
 
