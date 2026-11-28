@@ -13,6 +13,8 @@ const SUBMIT_REFUSALS_RELOADING_GAME = ['CARDS_NOT_FOUND', 'NOT_ALLOWED'];
 /** How often the submit bar counts down, in milliseconds. */
 const SUBMIT_TICK_MS = 500;
 
+/** @typedef {import('~/stores/app.js').ApiResult} ApiResult */
+
 // The joined game as this player sees it: its state, players and board, and the turn being played
 // (cards selected, the player submitting, the submit deadline, penalties).
 export const useGameStore = defineStore('game', () => {
@@ -40,6 +42,11 @@ export const useGameStore = defineStore('game', () => {
   let submitDeadline = null;
   let submitTicker = null;
 
+  /**
+   * Shows the game in a state; an ended game also says so.
+   *
+   * @param {string} newGameState - A GameStates name.
+   */
   function setGameState(newGameState) {
     if (newGameState === GameStates.ENDED.name) {
       app.showMessage('Game Over', 'No SET left to be found. Press RESET to play again.');
@@ -47,11 +54,21 @@ export const useGameStore = defineStore('game', () => {
     gameState.value = newGameState;
   }
 
+  /**
+   * Shows the players a get_players_infos answer lists, ready to play.
+   *
+   * @param {{ players_stats: object[] }} content - The answer.
+   */
   function applyPlayersStats(content) {
     playerState.value = PlayerStates.IDLE.name;
     playersStats.value = content.players_stats;
   }
 
+  /**
+   * Reloads the players; on failure, nobody can act until the next successful reload.
+   *
+   * @returns {Promise<ApiResult>} The call's result.
+   */
   async function refreshPlayersStats() {
     const resp = await app.callGameApi('get_players_infos', 'Fetching players data');
     if (!resp.status) {
@@ -63,8 +80,16 @@ export const useGameStore = defineStore('game', () => {
     return resp;
   }
 
-  // The game only counts as joined once its state and players are known: until then, calls carry
-  // the form's credentials, and a failure leaves the player on the Create/Join screen.
+  /**
+   * Creates a game, or joins it if it exists, from the Create/Join form.
+   *
+   * The game only counts as joined once its state and players are known: until then, calls carry
+   * the form's credentials, and a failure leaves the player on the Create/Join screen.
+   *
+   * @param {string} formGameID - The game id typed (stripped here, as the backend does).
+   * @param {string} formGameSecret - The password typed, empty if none (stripped here too).
+   * @returns {Promise<ApiResult>} The first failed call's result, else the game list's.
+   */
   async function createOrJoinGame(formGameID, formGameSecret) {
     const auth = { gameID: formGameID.trim(), gameSecret: formGameSecret.trim() };
 
@@ -87,6 +112,13 @@ export const useGameStore = defineStore('game', () => {
     return await app.refreshGames();
   }
 
+  /**
+   * Adds a human player to the game.
+   *
+   * @param {string} name - The player's name, already stripped.
+   * @param {string} color - The player's color, as "#rrggbb".
+   * @returns {Promise<ApiResult>} The call's result.
+   */
   async function addPlayer(name, color) {
     const resp = await app.callGameApi('add_player', 'Adding player', { name, color });
     if (resp.status) {
@@ -95,6 +127,12 @@ export const useGameStore = defineStore('game', () => {
     return resp;
   }
 
+  /**
+   * Removes a player from the game.
+   *
+   * @param {string} name - The player's name.
+   * @returns {Promise<ApiResult>} The call's result.
+   */
   async function removePlayer(name) {
     const resp = await app.callGameApi('remove_player', 'Deleting player', { name });
     if (resp.status) {
@@ -103,11 +141,18 @@ export const useGameStore = defineStore('game', () => {
     return resp;
   }
 
+  /** Drops the hint and the selection. */
   function clearCards() {
     hintedCards.value = [];
     selectedCards.value = [];
   }
 
+  /**
+   * Reloads the board and the game's state.
+   *
+   * @param {boolean} reload - True for a new deal: the hint count and the board start over.
+   * @returns {Promise<ApiResult>} The call's result.
+   */
   async function loadGame(reload = false) {
     clearCards();
     if (reload) {
@@ -128,6 +173,11 @@ export const useGameStore = defineStore('game', () => {
     return resp;
   }
 
+  /**
+   * Pauses a running game, else starts or resumes it.
+   *
+   * @returns {Promise<ApiResult>} The call's result.
+   */
   async function startOrPauseGame() {
     const enablePause = gameState.value === GameStates.RUNNING.name;
     const resp = await app.callGameApi('change_game_state', 'Starting / Resuming / Pausing game', { enablePause });
@@ -137,7 +187,16 @@ export const useGameStore = defineStore('game', () => {
     return resp;
   }
 
+  /**
+   * Resets the game, ending any submit turn first so its deadline can't fire on the new deal.
+   *
+   * @param {boolean} hard - True drops the players too.
+   * @returns {Promise<ApiResult>} The call's result.
+   */
   async function resetGame(hard) {
+    endSubmitTurn();
+    clearCards();
+
     const resp = await app.callGameApi('reset_game', 'Resetting game', { hard });
     if (resp.status) {
       await Promise.all([loadGame(true), refreshPlayersStats()]);
@@ -145,7 +204,11 @@ export const useGameStore = defineStore('game', () => {
     return resp;
   }
 
-  // A hint replaces the selection, the previous hint's included.
+  /**
+   * Highlights one of the SETs on the board, replacing the selection and any previous hint.
+   *
+   * @returns {Promise<ApiResult>} The call's result.
+   */
   async function requestHint() {
     const resp = await app.callGameApi('get_hints', 'Fetching hints');
     if (!resp.status) {
@@ -161,6 +224,11 @@ export const useGameStore = defineStore('game', () => {
 
   const canPickCards = computed(() => (playerState.value === PlayerStates.SUBMITTING.name && selectedPlayer.value !== ''));
 
+  /**
+   * Selects a card, or unselects it, while a player picks a set (at most SET_SIZE cards).
+   *
+   * @param {number} card - The card's id.
+   */
   function toggleCard(card) {
     if (!canPickCards.value) {
       return;
@@ -174,13 +242,14 @@ export const useGameStore = defineStore('game', () => {
     }
   }
 
+  /** Stops the submit deadline and its countdown. */
   function stopSubmitClock() {
     clearTimeout(submitDeadline);
     clearInterval(submitTicker);
     submitSecondsLeft.value = null;
   }
 
-  // The player has SUBMIT_TIMEOUT_SECONDS to send a set, else penaliseLateSubmit() runs.
+  /** Gives the submitting player SUBMIT_TIMEOUT_SECONDS to send a set, else penaliseLateSubmit() runs. */
   function startSubmitClock() {
     stopSubmitClock();
     submitSecondsLeft.value = app.config.SUBMIT_TIMEOUT_SECONDS;
@@ -202,8 +271,13 @@ export const useGameStore = defineStore('game', () => {
     }
   });
 
-  // Called for the player picked to submit (either the sole human player, auto-selected, or
-  // whoever was clicked in the "select player" dialog) -- resumes a paused game first if needed.
+  /**
+   * Starts the submit turn of the player who called SET (the sole human player, or whoever was
+   * picked in the "Select player" dialog), resuming a paused game first.
+   *
+   * @param {string} playerName - The submitting player.
+   * @returns {Promise<ApiResult | { status: true }>} The resume's failed result, else success.
+   */
   async function proceedWithSelectedPlayer(playerName) {
     if (gameState.value === GameStates.PAUSED.name) {
       const resp = await startOrPauseGame();
@@ -218,18 +292,32 @@ export const useGameStore = defineStore('game', () => {
     return { status: true };
   }
 
+  /**
+   * Signals a penalty the backend applied, for TurnTimers.vue to show.
+   *
+   * @param {string} playerName - The penalised player.
+   */
   function showPenalty(playerName) {
     penaltyCount += 1;
     penaltyEvent.value = { playerName, id: penaltyCount };
   }
 
-  // Ends the submit turn at once: a slow round trip can't let the deadline penalise a set sent in
-  // time, nor the player send it twice.
+  /**
+   * Ends the submit turn at once: a slow round trip can't let the deadline penalise a set sent in
+   * time, nor the player send it twice.
+   */
   function endSubmitTurn() {
     stopSubmitClock();
     selectedPlayer.value = '';
   }
 
+  /**
+   * Sends a player's set, then reloads the board and the players.
+   *
+   * @param {string} playerName - The submitting player.
+   * @param {number[]} cards - The selected cards: a copy, not the live selection, which this clears.
+   * @returns {Promise<ApiResult>} The call's result.
+   */
   async function submitSet(playerName, cards) {
     endSubmitTurn();
     clearCards();
@@ -251,8 +339,12 @@ export const useGameStore = defineStore('game', () => {
     return resp;
   }
 
-  // The submitting player let the deadline pass: no set reached the backend, so the penalty has
-  // to be asked for.
+  /**
+   * Penalises the submitting player for letting the deadline pass: no set reached the backend, so
+   * the penalty has to be asked for.
+   *
+   * @returns {Promise<ApiResult>} The penalty call's result.
+   */
   async function penaliseLateSubmit() {
     const playerName = selectedPlayer.value;
     endSubmitTurn();

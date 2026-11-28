@@ -14,9 +14,17 @@ on:
       - 'flask/**'
       - '.github/workflows/frontend-ci.yml'
 
+permissions:
+  contents: read
+
 jobs:
   lint-build:
     runs-on: ubuntu-latest
+
+    # Both majors flask/package.json's engines accept.
+    strategy:
+      matrix:
+        node-version: ['24', '26']
 
     defaults:
       run:
@@ -25,11 +33,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The major the live instance (Render) builds with.
-      - name: Set up Node.js
+      - name: Set up Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: ${{ matrix.node-version }}
           cache: npm
           cache-dependency-path: flask/package-lock.json
 

@@ -1,10 +1,13 @@
 import { test, expect } from '@playwright/test';
 import { isApi } from './backend.mjs';
-import { addPlayer, createGame, gridCardIds, hintedCardIds, startGame, uniqueGameId, SET_SIZE } from './helpers.mjs';
+import { addPlayer, createGame, gridCardIds, hintedCardIds, gridCard, hintButton, startGame, uniqueGameId, ALICE, HINTED_NAME_SUFFIX, SET_SIZE } from './helpers.mjs';
+
+/** A hinted card's accessible name: its features, then the hint marker. */
+const HINTED_NAME = new RegExp(`${HINTED_NAME_SUFFIX}$`);
 
 test('every hint highlights its cards, even right after another hint', async ({ page }) => {
   await createGame(page, uniqueGameId('hints'));
-  await addPlayer(page, 'Hugo', '#224466');
+  await addPlayer(page, ALICE);
   await startGame(page);
 
   // Two disjoint groups of grid cards, served as the hints: highlighting doesn't check that they
@@ -19,8 +22,15 @@ test('every hint highlights its cards, even right after another hint', async ({ 
     hintIndex += 1;
   });
 
-  for (const hint of hints) {
-    await page.getByRole('button', { name: 'HINT', exact: true }).click();
+  for (const [index, hint] of hints.entries()) {
+    await hintButton(page).click();
     await expect.poll(async () => (await hintedCardIds(page)).sort()).toEqual([...hint].sort());
+    // Not only a border color: the hint is part of each card's accessible name.
+    for (const id of hint) {
+      await expect(gridCard(page, id)).toHaveAccessibleName(HINTED_NAME);
+    }
+    for (const id of hints[index - 1] ?? []) {
+      await expect(gridCard(page, id)).not.toHaveAccessibleName(HINTED_NAME);
+    }
   }
 });

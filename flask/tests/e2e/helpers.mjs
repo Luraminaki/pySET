@@ -31,7 +31,7 @@ const GRID_CARD_SELECTOR = `[id^="${CARD_ID_PREFIX}"]`;
  * Name of the button opening the "ADD" dialog. Not matched exactly: its icon font's glyph is
  * part of the button's accessible name.
  */
-const ADD_PLAYER_BUTTON = 'Add player';
+export const ADD_PLAYER_BUTTON = 'Add player';
 /** Start of the drawing pile counter's text (SetGrid.vue): "Drawing pile: <N> card(s)". */
 const DRAW_PILE_LABEL = 'Drawing pile:';
 /** Matches the grid cards a hint highlights (SetCard.vue's "border-warning" class). */
@@ -46,10 +46,22 @@ export const GAME_ID_LABEL = 'Game ID';
 export const GAME_PASSWORD_LABEL = 'Game password';
 /** Label of the "ADD" dialog's color input. */
 export const PLAYER_COLOR_LABEL = 'Player color';
-/** Matches the notice of a penalty, "<N>s penalty applied to <player>" (Timers.vue). */
+/** Matches the notice of a penalty, "<N>s penalty applied to <player>" (TurnTimers.vue). */
 export const PENALTY_NOTICE = /penalty applied to/i;
 /** Matches the toasts bootstrap-vue-next's orchestrator renders, the penalty notice included. */
 export const TOAST_SELECTOR = '.toast';
+/** End of a hinted card's accessible name (SetCard.vue), e.g. "three solid red diamonds, hinted". */
+export const HINTED_NAME_SUFFIX = ', hinted';
+
+/**
+ * The players the specs add. Each test plays its own game, so the same cast serves every test;
+ * within a game, names and colors only have to be distinct.
+ */
+export const ALICE = { name: 'Alice', color: '#ff0000' };
+/** A second player, for the games that need two. */
+export const BOB = { name: 'Bob', color: '#00ff00' };
+/** Password of the password-protected games the specs create. */
+export const GAME_PASSWORD = 'secret123';
 
 /**
  * Builds a game id no earlier test of the run (on the shared backend) has used.
@@ -132,10 +144,9 @@ export async function createGame(page, gameId, password = '') {
  * Adds a human player through the "ADD" dialog and waits for them in the players list.
  *
  * @param {import('@playwright/test').Page} page - The app page.
- * @param {string} name - The player's name.
- * @param {string} color - The player's color, as "#rrggbb".
+ * @param {{ name: string, color: string }} player - The player's name, and color as "#rrggbb".
  */
-export async function addPlayer(page, name, color) {
+export async function addPlayer(page, { name, color }) {
   const dialog = await typePlayerName(page, name);
   await dialog.getByLabel(PLAYER_COLOR_LABEL, { exact: true }).fill(color);
   // The click waits for OK to be enabled, i.e. for the name and color to pass validation.
@@ -183,6 +194,16 @@ export async function openPlayerDetails(page, name) {
 }
 
 /**
+ * Locates the HINT button.
+ *
+ * @param {import('@playwright/test').Page} page - The app page.
+ * @returns {import('@playwright/test').Locator} The button.
+ */
+export function hintButton(page) {
+  return page.getByRole('button', { name: 'HINT', exact: true });
+}
+
+/**
  * Starts a game that has players, and waits until it runs.
  *
  * @param {import('@playwright/test').Page} page - The app page.
@@ -207,6 +228,31 @@ export function countApiCalls(page, endpoint) {
     }
   });
   return counter;
+}
+
+/**
+ * Locates a card on the live grid.
+ *
+ * @param {import('@playwright/test').Page} page - The app page.
+ * @param {string} id - The card's id, e.g. "1231".
+ * @returns {import('@playwright/test').Locator} The card's button.
+ */
+export function gridCard(page, id) {
+  return page.locator(`#${CARD_ID_PREFIX}${id}`);
+}
+
+/**
+ * Opens the "Reset game?" dialog and picks a reset.
+ *
+ * @param {import('@playwright/test').Page} page - The app page.
+ * @param {'SOFT' | 'HARD'} kind - SOFT keeps the players, HARD drops them.
+ */
+export async function resetGame(page, kind) {
+  await page.getByRole('button', { name: 'RESET', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Reset game?', exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: kind, exact: true }).click();
+  await expect(dialog).toBeHidden();
 }
 
 /**
@@ -294,7 +340,7 @@ export async function callSet(page, pickPlayer) {
  */
 export async function selectCards(page, ids) {
   for (const id of ids) {
-    const card = page.locator(`#${CARD_ID_PREFIX}${id}`);
+    const card = gridCard(page, id);
     await card.click();
     await expect(card).toHaveAttribute('aria-pressed', 'true');
   }
@@ -311,7 +357,7 @@ export async function selectCards(page, ids) {
  * @returns {Promise<string[]>} The ids of the hinted (and now selected) cards.
  */
 export async function submitHintedSet(page, pickPlayer) {
-  await page.getByRole('button', { name: 'HINT', exact: true }).click();
+  await hintButton(page).click();
   await expect(page.locator(HINTED_CARD_SELECTOR)).toHaveCount(SET_SIZE);
   const hintedIds = await hintedCardIds(page);
 

@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { apiUrl } from './backend.mjs';
-import { addPlayer, createGame, startGame, submitHintedSet, uniqueGameId, SUBMIT_SET_BUTTON } from './helpers.mjs';
+import { addPlayer, createGame, startGame, submitHintedSet, uniqueGameId, ALICE, SUBMIT_SET_BUTTON } from './helpers.mjs';
 
 test('a set refused because another client paused the game reloads the board', async ({ page }) => {
   const gameId = uniqueGameId('refused');
   await createGame(page, gameId);
-  await addPlayer(page, 'Ivy', '#336699');
+  await addPlayer(page, ALICE);
   await startGame(page);
   await submitHintedSet(page);
 

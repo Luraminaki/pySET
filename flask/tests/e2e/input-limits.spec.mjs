@@ -12,6 +12,9 @@ import {
   GAME_ID_LABEL,
   GAME_PASSWORD_LABEL,
   PLAYER_COLOR_LABEL,
+  ALICE,
+  BOB,
+  GAME_PASSWORD,
   openApp,
   submitCreateJoin,
   typePlayerName,
@@ -36,13 +39,12 @@ test('the game id is checked once trimmed', async ({ page }) => {
 
 test('the game id and secret are sent trimmed', async ({ page }) => {
   const gameId = uniqueGameId('trimmed');
-  const secret = 'secret123';
   await openApp(page);
   const initRequest = page.waitForRequest((request) => new URL(request.url()).pathname === apiPath('init_set_game'));
 
-  await submitCreateJoin(page, `${PADDING}${gameId}${PADDING}`, `${PADDING}${secret}${PADDING}`);
+  await submitCreateJoin(page, `${PADDING}${gameId}${PADDING}`, `${PADDING}${GAME_PASSWORD}${PADDING}`);
 
-  expect(JSON.parse((await initRequest).postData())).toEqual({ gameID: gameId, gameSecret: secret });
+  expect(JSON.parse((await initRequest).postData())).toEqual({ gameID: gameId, gameSecret: GAME_PASSWORD });
 });
 
 test('a game secret stops at SESSION_NAME_MAX_CHARS', async ({ page }) => {
@@ -67,11 +69,11 @@ for (const [label, name] of [['padded to the minimum', PADDED_SHORT_TEXT], ['bla
 
 test('a player name differing only by trailing spaces is a duplicate', async ({ page }) => {
   await createGame(page, uniqueGameId('duplicate'));
-  await addPlayer(page, 'Alice', '#ff0000');
+  await addPlayer(page, ALICE);
 
-  const dialog = await typePlayerName(page, `Alice${PADDING}`);
+  const dialog = await typePlayerName(page, `${ALICE.name}${PADDING}`);
   // A free color: only the name may disable OK.
-  await dialog.getByLabel(PLAYER_COLOR_LABEL, { exact: true }).fill('#00ff00');
+  await dialog.getByLabel(PLAYER_COLOR_LABEL, { exact: true }).fill(BOB.color);
 
   await expect(okButton(dialog)).toBeDisabled();
 });

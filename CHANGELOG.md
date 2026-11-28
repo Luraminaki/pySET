@@ -79,9 +79,10 @@ from package metadata at runtime.
   - The version and game-count badges no longer show placeholder values
     (`0.1.0`, `/ 10`) while the server starts.
   - Accessibility: cards are buttons named by their features ("three solid
-    red diamonds") that report their selection, form inputs and progress
-    bars have labels, the delete button names its player, and the color
-    swatch is no longer an empty button.
+    red diamonds", ", hinted" when a hint shows them) that report their
+    selection, form inputs have labels, the progress bars have labels and
+    say the time left in words, the delete button names its player, and
+    the color swatch is no longer an empty button.
   - Light/dark theme toggle next to HELP: follows the OS/browser preference
     until toggled, then remembers the choice. README screenshots refreshed.
   - The frontend calls its API on its own origin only: `npm run dev` now
@@ -99,7 +100,7 @@ from package metadata at runtime.
     its own Vite 8), and a build-time `minimatch` advisory is fixed.
   - ESLint (`npm run lint`, Nuxt's recommended rules), `node --test` unit
     tests (`npm run test:unit`) and a GitHub workflow (`frontend-ci.yml`)
-    that lints, tests and builds the frontend on Node 24.
+    that lints, tests and builds the frontend on Node 24 and 26.
   - `npm run preview` is gone: it can't reach the API (the dev proxy only
     runs in `npm run dev`); Flask or gunicorn serving `flask/dist` is the
     real preview.

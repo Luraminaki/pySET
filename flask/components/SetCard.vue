@@ -10,7 +10,7 @@
     <img
       class="card-img"
       :src="`/cards/${card}.png`"
-      :alt="cardName(card)"
+      :alt="hinted ? `${cardName(card)}, hinted` : cardName(card)"
     >
   </button>
 </template>

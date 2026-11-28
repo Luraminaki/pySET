@@ -27,6 +27,7 @@
         :value="submitRatio"
         :variant="submitVariant"
         aria-label="Submit time"
+        :aria-valuetext="submitText"
         animated
         striped
       />
@@ -59,6 +60,8 @@ const submitRatio = computed(() => {
   const secondsLeft = game.submitSecondsLeft ?? app.config.SUBMIT_TIMEOUT_SECONDS;
   return (secondsLeft * 100) / app.config.SUBMIT_TIMEOUT_SECONDS;
 });
+// What the bar shows, in words.
+const submitText = computed(() => (game.submitSecondsLeft === null ? 'No submit turn' : `${Math.ceil(game.submitSecondsLeft)} seconds left`));
 const submitVariant = computed(() => {
   if (submitRatio.value < SUBMIT_DANGER_PERCENT) {
     return 'danger';

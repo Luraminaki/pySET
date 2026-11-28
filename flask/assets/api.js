@@ -49,7 +49,9 @@ const ERROR_MESSAGES = {
  * @returns {{ status: false, error: string, message: string }} The result, with its plain message.
  */
 function failure(error) {
-  return { status: false, error, message: ERROR_MESSAGES[error] ?? (error || 'The request failed') };
+  // Own keys only: an inherited one (e.g. "toString") is no message.
+  const message = Object.hasOwn(ERROR_MESSAGES, error) ? ERROR_MESSAGES[error] : (error || 'The request failed');
+  return { status: false, error, message };
 }
 
 /**
@@ -81,14 +83,16 @@ async function fetchJson(endpoint, body) {
     content = await response.json();
   }
   catch (error) {
-    // e.g. the HTML page of a 502 from the host's proxy while the server restarts.
-    console.error(`${endpoint}: HTTP ${response.status}, not JSON: ${error}`);
-    return failure(BAD_RESPONSE);
+    // The timeout also covers reading the body. Anything else: e.g. the HTML page of a 502 from
+    // the host's proxy while the server restarts.
+    console.error(`${endpoint}: HTTP ${response.status}, body unread or not JSON: ${error}`);
+    return failure(error.name === 'TimeoutError' ? TIMEOUT : BAD_RESPONSE);
   }
-  // The backend answers its own errors in JSON (e.g. NOT_FOUND with a 404): keep their code.
-  if (!response.ok && !content?.error) {
+  // An HTTP error is never a result, whatever its JSON says (get_config has no envelope to check).
+  // The backend's own errors keep their code (e.g. NOT_FOUND with a 404, INTERNAL_ERROR with a 500).
+  if (!response.ok) {
     console.error(`${endpoint}: HTTP ${response.status}`);
-    return failure(BAD_RESPONSE);
+    return failure(content?.error || BAD_RESPONSE);
   }
   return { status: true, content };
 }

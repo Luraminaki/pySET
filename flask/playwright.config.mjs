@@ -18,7 +18,9 @@ export default defineConfig({
   // running tests serially keeps that simple instead of chasing cross-test interference.
   fullyParallel: false,
   workers: 1,
-  reporter: 'list',
+  // The list in the terminal, plus the HTML report `npm run test:e2e:report` opens (written to
+  // playwright-report/, git-ignored, never opened on its own).
+  reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: 'http://localhost:3000',
     trace: 'retain-on-failure',

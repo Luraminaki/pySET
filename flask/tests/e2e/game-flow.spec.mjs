@@ -6,42 +6,46 @@ import {
   uniqueGameId,
   playerListItem,
   cardsInPlay,
+  resetGame,
+  startGame,
+  ALICE,
+  BOB,
   FULL_DECK_SIZE,
   SET_SIZE,
+  SUBMIT_SET_BUTTON,
 } from './helpers.mjs';
 
 test('create game, add players, start, submit a valid hinted set, view history, soft reset', async ({ page }) => {
   const gameId = uniqueGameId('golden');
   await createGame(page, gameId);
 
-  await addPlayer(page, 'Alice', '#ff0000');
-  await addPlayer(page, 'Bob', '#00ff00');
-  await expect(playerListItem(page, 'Alice')).toBeVisible();
-  await expect(playerListItem(page, 'Bob')).toBeVisible();
+  await addPlayer(page, ALICE);
+  await addPlayer(page, BOB);
+  await expect(playerListItem(page, ALICE.name)).toBeVisible();
+  await expect(playerListItem(page, BOB.name)).toBeVisible();
 
-  await page.click('button:has-text("START")');
-  await expect(page.locator('button:has-text("PAUSE")')).toBeVisible();
+  await startGame(page);
   // Not a fixed pile size: a deal without a SET on the grid draws extra cards.
   await expect.poll(() => cardsInPlay(page)).toBe(FULL_DECK_SIZE);
 
   // Two human players: SET! asks who called it.
-  await submitHintedSet(page, 'Alice');
-  await page.click('button:has-text("Submit SET")');
+  await submitHintedSet(page, ALICE.name);
+  await page.getByRole('button', { name: SUBMIT_SET_BUTTON, exact: true }).click();
 
   await expect.poll(() => cardsInPlay(page)).toBe(FULL_DECK_SIZE - SET_SIZE);
 
   // Score history offcanvas for the player who just scored (also exercises the fix for
   // duplicate DOM ids between the live grid and the history cards -- see ScoreDetails.vue).
-  await page.click('button:has-text("Alice")');
-  await page.click('button:has-text("SHOW HISTORY")');
-  await expect(page.getByText(/SET n° 1/)).toBeVisible();
-  await page.click('.offcanvas.show .btn-close');
+  await playerListItem(page, ALICE.name).click();
+  await page.getByRole('button', { name: 'SHOW HISTORY', exact: true }).click();
+  const history = page.getByRole('dialog').filter({ hasText: /SET n° 1/ });
+  await expect(history).toBeVisible();
+  await history.getByRole('button', { name: 'Close' }).click();
+  await expect(history).toBeHidden();
 
-  await page.click('button:has-text("RESET")');
-  await page.waitForSelector('text=Reset game?');
-  await page.click('.modal.show button:has-text("SOFT")');
+  await resetGame(page, 'SOFT');
 
   await expect.poll(() => cardsInPlay(page)).toBe(FULL_DECK_SIZE);
-  await expect(playerListItem(page, 'Alice')).toBeVisible();
-  await expect(playerListItem(page, 'Bob')).toBeVisible();
+  await expect(playerListItem(page, ALICE.name)).toBeVisible();
+  await expect(playerListItem(page, BOB.name)).toBeVisible();
 });

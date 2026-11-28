@@ -52,3 +52,15 @@ test('a failed get_config is logged as such', async ({ page }) => {
 
   await expect.poll(() => errors.some((text) => text.includes('get_config failed'))).toBe(true);
 });
+
+test('a config request answered with an error says so', async ({ page }) => {
+  // An internal error: JSON in the backend's error envelope, with an HTTP 500.
+  await page.route(isApi('get_config'), (route) => route.fulfill({
+    status: 500,
+    json: { status: 'ERROR', error: 'INTERNAL_ERROR' },
+  }));
+
+  await openApp(page);
+
+  await expect(page.getByRole('dialog', { name: 'Loading pySET', exact: true })).toContainText('The server failed, try again');
+});

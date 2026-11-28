@@ -132,7 +132,7 @@ npm run test:unit   # node --test unit tests of the plain modules (tests/unit/)
 ```
 
 The GitHub workflow `.github/workflows/frontend-ci.yml` runs `npm ci`, the lint, the unit tests and
-`npm run generate` on Node 24 for every change under `flask/`; it doesn't run the end-to-end tests
+`npm run generate` on Node 24 and 26 for every change under `flask/`; it doesn't run the end-to-end tests
 (see [Testing](#testing-webui---front)), which need browsers and the backend.
 
 ## INSTALL AND START GUIDE (Server - Back)

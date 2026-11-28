@@ -11,3 +11,9 @@ Dockerfile
 **/.nuxt
 **/.output
 **/dist
+
+# Local environments, logs and test output.
+.venv
+*.log
+flask/test-results
+flask/playwright-report
