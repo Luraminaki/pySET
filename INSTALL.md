@@ -29,9 +29,10 @@ natively or via Docker/Rancher.
 
 ### Node.js
 
-The frontend needs **Node.js 22 or 24** (`flask/package.json` asks for `>=22.0.0 <25.0.0`; the live
-instance builds with Node 24.18). Check what you have with `node --version`: the plain "LTS" or
-"latest" packages may already be a newer major version than that.
+The frontend needs **Node.js 24 or 26** (`flask/package.json` asks for `>=24.15.0 <27.0.0`: 24.15 is
+the oldest Node 24 that Nuxt 4.7 supports; the live instance builds with Node 24.18). Check what you
+have with `node --version`: the plain "latest" packages may already be a newer major version than
+that.
 
 - **Debian / Ubuntu**
 
@@ -40,7 +41,8 @@ curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt-get install -y nodejs
 ```
 
-- **Arch Linux** (`nodejs` itself follows the latest release; `nodejs-lts-krypton` is Node 24)
+- **Arch Linux** (`nodejs` itself follows the latest release, which can be past Node 26;
+  `nodejs-lts-krypton` is Node 24)
 
 ```sh
 sudo pacman -Syu nodejs-lts-krypton npm
@@ -94,15 +96,20 @@ rebuilding the frontend, skip to [this section](#install-and-start-guide-server-
 - Install Node.js as described [above](#nodejs)
 
 Once done, open a new terminal in the directory `pySET` and type the following commands to build the
-WebUI. `npm run generate` writes the built site to `flask/dist`, which the server refuses to start
-without (it checks the directory and its `404.html`).
+WebUI. `npm ci` installs the exact dependency versions recorded in `flask/package-lock.json` (use
+`npm install <package>` only to add or upgrade one, which updates that file). `npm run generate`
+writes the built site to `flask/dist`, which the server refuses to start without (it checks the
+directory and its `404.html`).
 
 ```sh
 cd flask
-npm install
+npm ci
 npm run generate
 cd ..
 ```
+
+npm 11 and later may warn that esbuild's install script is not allowed (npm 12 skips it): the build
+doesn't need it, since esbuild runs from its platform package (`@esbuild/<os>-<arch>`).
 
 ## INSTALL AND START GUIDE (Server - Back)
 

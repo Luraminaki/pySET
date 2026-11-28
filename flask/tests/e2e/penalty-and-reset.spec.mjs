@@ -1,5 +1,14 @@
 import { test, expect } from '@playwright/test';
-import { createGame, addPlayer, uniqueGameId, playerListItem } from './helpers.mjs';
+import {
+  createGame,
+  addPlayer,
+  uniqueGameId,
+  playerListItem,
+  callSet,
+  selectCards,
+  gridCardIds,
+  nonSetFrom,
+} from './helpers.mjs';
 
 test('submitting an invalid set applies a penalty', async ({ page }) => {
   const gameId = uniqueGameId('penalty');
@@ -7,17 +16,9 @@ test('submitting an invalid set applies a penalty', async ({ page }) => {
   await addPlayer(page, 'Eve', '#123456');
 
   await page.click('button:has-text("START")');
-  await page.click('button:has-text("SET!")');
-  await page.waitForTimeout(1200); // playerState -> SUBMITTING settle delay (single player, no select-player modal)
-
-  // Three arbitrary cards are overwhelmingly likely to not form a valid SET.
-  const cardIds = await page.evaluate(() =>
-    [...document.querySelectorAll('[id^="card-"]')].slice(0, 3).map((el) => el.id.replace('card-', ''))
-  );
-  for (const cardId of cardIds) {
-    await page.click(`#card-${cardId}`);
-    await page.waitForTimeout(200);
-  }
+  // A single human player: SET! picks them without asking.
+  await callSet(page);
+  await selectCards(page, nonSetFrom(await gridCardIds(page)));
 
   await page.click('button:has-text("Submit SET")');
   // The dynamic notification text ("<N>s penalty applied to <player>") is specific enough that it

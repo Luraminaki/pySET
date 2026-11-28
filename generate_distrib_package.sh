@@ -15,7 +15,7 @@ git checkout ${BRANCH_OR_TAG}
 git pull
 
 cd flask
-npm install
+npm ci
 npm run generate
 cd ..
 

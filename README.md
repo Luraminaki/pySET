@@ -54,7 +54,7 @@ Want to build the frontend, install the Python backend, or run everything throug
 instead? The full guide (including Debian/Ubuntu, Arch Linux and Windows instructions, the
 configuration and the API) lives in [INSTALL.md](INSTALL.md).
 
-In short: Python 3.12+ and Node.js 22 or 24. The live instance runs on [Render](https://render.com/)
+In short: Python 3.12+ and Node.js 24 or 26. The live instance runs on [Render](https://render.com/)
 with gunicorn (`gunicorn -c gunicorn/render_app.py`), not Docker; the `Dockerfile` is an
 alternative for those who want a container, and runs Flask's development server.
 

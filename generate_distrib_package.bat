@@ -23,7 +23,7 @@ git "checkout" %BRANCH_OR_TAG%
 git "pull"
 
 cd "flask"
-call npm install
+call npm ci
 call npm run generate
 cd ..
 

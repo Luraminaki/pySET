@@ -1,3 +1,5 @@
+import { defineStore } from 'pinia';
+import { computed, ref, watch } from 'vue';
 import {
   initSetGame,
   getRunningGames,

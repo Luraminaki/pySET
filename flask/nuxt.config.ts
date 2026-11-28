@@ -29,14 +29,6 @@ export default defineNuxtConfig({
     viteEnvironmentApi: true
   },
 
-  vite: {
-    css: {
-      preprocessorOptions: {
-        scss: { }
-      }
-    },
-  },
-
   app: {
     head: {
       title: 'pySET',

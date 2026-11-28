@@ -43,9 +43,16 @@ from package metadata at runtime.
   when the build lacks its `404.html`.
 - Cross-origin calls are also allowed from `0.0.0.0` and `[::1]` origins, which
   the frontend treats as local too.
-- The Docker image builds the frontend with Node 24 (`node:24-alpine`):
-  `node:lts-alpine` had moved past the supported range (`<25`). Render is not
+- The Docker image builds the frontend with Node 24 (`node:24-alpine`), the
+  major the live instance uses, instead of `node:lts-alpine`. Render is not
   affected.
+- Frontend: Node.js 24 (24.15 or later) or 26 is required (was 22 or 24).
+  `flask/package-lock.json` is now committed, and the build guide, the Docker
+  image and the release scripts install with `npm ci`. bootstrap-vue-next 1.x,
+  Pinia 4 and their Nuxt modules replace bootstrap-vue-next 0.45 and Pinia 3;
+  the unused `sass`, `sass-loader`, `@popperjs/core` and direct `vite`
+  dependencies are gone (Nuxt brings its own Vite 8), and a build-time
+  `minimatch` advisory is fixed.
 - Creating sessions concurrently can no longer exceed `MAX_SESSIONS`.
 - Faster search for the sets on the board (run whenever the board changes):
   about 5x faster on 12 cards, 30x on the full deck.

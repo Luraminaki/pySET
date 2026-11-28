@@ -2,7 +2,8 @@
 
 The pySET WebUI: [Nuxt 4](https://nuxt.com/docs/getting-started/introduction), Vue 3, Pinia and
 bootstrap-vue-next, built as a static site (`ssr: false`) that the Python server serves from
-`flask/dist`. It needs Node.js 22 or 24 (see `engines` in `package.json`) and uses npm.
+`flask/dist`. It needs Node.js 24 or 26 (see `engines` in `package.json`) and uses npm, with the
+dependency versions pinned in `package-lock.json`.
 
 The full setup (prerequisites, backend, running, tests) lives in [INSTALL.md](../INSTALL.md).
 
@@ -12,7 +13,7 @@ Run from this directory (`flask/`):
 
 | Command                    | What it does                                                            |
 |----------------------------|-------------------------------------------------------------------------|
-| `npm install`              | Installs the dependencies                                               |
+| `npm ci`                   | Installs the dependencies, exactly as pinned in `package-lock.json`     |
 | `npm run generate`         | Builds the static site into `flask/dist`, which the server serves        |
 | `npm run dev`              | Nuxt dev server on `http://localhost:3000`, calling the backend on `:10000` |
 | `npm run test:e2e`         | Playwright end-to-end tests (starts the dev server and the backend)     |
