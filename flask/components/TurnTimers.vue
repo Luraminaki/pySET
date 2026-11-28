@@ -114,6 +114,9 @@ const showPenaltyNotice = (playerName) => {
     body: `${app.config.PENALTY_TIMEOUT_SECONDS}s penalty applied to ${playerName}`,
     variant: 'warning',
     modelValue: PENALTY_NOTICE_MS,
+    // bvn's countdown bar of the notice's own display time is an unlabelled progressbar, and its
+    // progressProps can't label it: the penalty bar above already shows the time that matters.
+    noProgress: true,
   });
   // The orchestrator keeps every toast it was given: drop this one once it has faded.
   notice.show().then(() => notice.destroy());

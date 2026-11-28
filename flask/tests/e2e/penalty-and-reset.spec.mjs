@@ -35,7 +35,11 @@ test('a wrong set is penalised once, by the server, and the penalty is shown', a
   await selectCards(page, nonSetFrom(await gridCardIds(page)));
   await page.getByRole('button', { name: SUBMIT_SET_BUTTON, exact: true }).click();
 
-  await expect(page.locator(TOAST_SELECTOR, { hasText: PENALTY_NOTICE })).toBeVisible();
+  const notice = page.locator(TOAST_SELECTOR, { hasText: PENALTY_NOTICE });
+  await expect(notice).toBeVisible();
+  // No unlabelled countdown of the notice's own display time: the penalty bar shows the penalty.
+  // Counted once, while the notice shows: a retrying toHaveCount(0) would pass when it fades.
+  expect(await notice.getByRole('progressbar').count()).toBe(0);
   // submit_set penalised and counted the wrong set itself: a second penalty would count it twice.
   await openPlayerDetails(page, ALICE.name);
   await expect(page.getByText('Failed submit: 1', { exact: true })).toBeVisible();

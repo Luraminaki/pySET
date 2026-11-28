@@ -28,6 +28,13 @@ export default defineNuxtConfig({
     devProxy: {
       '/api': { target: 'http://localhost:10000/api', changeOrigin: true },
     },
+    // Nuxt 4.7 prerenders a client-only app's shell as both "/" and "/index.html" (its nitro-server
+    // adds the latter), and both write dist/index.html at once: now and then the file ends up with
+    // a second, partial copy of its tail after </html>, which the browser shows as text under the
+    // navbar. One route is enough (tests/build/dist.test.mjs checks the output).
+    prerender: {
+      ignore: ['/index.html'],
+    },
   },
 
   app: {

@@ -5,6 +5,7 @@
       title="Create / Join"
       no-close-on-backdrop
       no-close-on-esc
+      no-header-close
       no-footer
     >
       <BAlert

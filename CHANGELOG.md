@@ -54,7 +54,14 @@ from package metadata at runtime.
     only comes from `pyproject.toml`.
 - Frontend:
   - The penalty notice is a toast that fades by itself instead of a dialog
-    to dismiss.
+    to dismiss (without a countdown bar of its own: the penalty bar shows the
+    penalty).
+  - The Create / Join dialog no longer has a close button: closing it left
+    a blank page until a reload.
+  - `npm run generate` writes `index.html` once: Nuxt 4.7 prerendered it
+    twice at the same time, and now and then the page ended with a stray
+    copy of its tail, shown as text under the navbar. `npm run test:dist`
+    checks the built pages (CI runs it after the build).
   - Error messages are plain words ("Wrong game password", "The server is
     full, try again later", "You are still under penalty"...) instead of
     "Request failed: <CODE>"; an unknown code is still shown as it is. An
