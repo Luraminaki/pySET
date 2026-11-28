@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from pyset.modules.game.game import Game, GameState
 from pyset.modules.game.set import Grid
+from pyset.modules.web.models import SET_SIZE
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -14,8 +15,6 @@ if TYPE_CHECKING:
 DECK_SIZE = 81
 #: Cards dealt on a fresh grid (4 x 3) and kept on display after each set.
 STANDARD_BOARD_SIZE = 12
-#: Cards in a set, and cards drawn at a time.
-SET_SIZE = 3
 #: Sets that can be made from the classic deck (C(81, 2) / 3: any two cards complete one set).
 SETS_IN_DECK = 1080
 #: Shuffle seed for the replayable games. With it the first deal is exactly 12 cards and holds a
@@ -37,7 +36,11 @@ BOB = "bob"
 
 
 class FakeClock:
-    """Stand-in for the ``time`` module of the game modules, moved forward by hand."""
+    """Stand-in for the ``time`` module of the game modules, moved forward by hand.
+
+    Only ``monotonic`` exists: a game module reading the wall clock (``time.time``) under the
+    fake fails with an ``AttributeError`` instead of silently getting the fake reading.
+    """
 
     def __init__(self, now: float) -> None:
         """Starts the clock.
@@ -49,14 +52,6 @@ class FakeClock:
 
     def monotonic(self) -> float:
         """Returns the current reading, like ``time.monotonic``.
-
-        Returns:
-            float: Seconds.
-        """
-        return self.now
-
-    def time(self) -> float:
-        """Returns the current reading, like ``time.time``, so a wall-clock read is faked too.
 
         Returns:
             float: Seconds.

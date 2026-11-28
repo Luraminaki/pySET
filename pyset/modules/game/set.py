@@ -170,7 +170,9 @@ class Grid:  # pylint: disable=too-many-instance-attributes  # one deck model
         flavors a single card has no unique completion, so every group is tested.
 
         Args:
-            card_list (list[int]): List of cards (possibly a playground).
+            card_list (list[int]): Distinct cards of the deck (the playground always is). With a
+                repeated card or a value outside the deck, the result differs from
+                :meth:`_find_all_valid_set_by_testing`'s.
 
         Returns:
             list[list[int]]: Either an empty list or a list of all the valid set found, in the
@@ -262,7 +264,6 @@ class Grid:  # pylint: disable=too-many-instance-attributes  # one deck model
         """
         return list(self._cards_on_grid)
 
-    # TODO(dead?): only the tests call it, to cross-check the brute-force count of sets.
     def get_unique_sets_on_grid(self) -> list[list[int]]:
         """Returns the unique set(s) found from the playground.
 

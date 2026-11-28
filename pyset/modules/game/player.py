@@ -13,6 +13,8 @@ from pyset.modules.game.models import PlayerStats
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from pyset.modules.game.round_clock import Pause
+
 
 class Player:  # pylint: disable=too-many-instance-attributes  # 4 identity + 4 stats
     """A single participant (human or AI) in a :class:`pyset.modules.game.game.Game`."""
@@ -109,17 +111,21 @@ class Player:  # pylint: disable=too-many-instance-attributes  # 4 identity + 4 
         self._set_called = self._set_called + 1
         return self._last_penalty
 
-    def resume_penalty(self, elapsed_time_during_pause: float) -> float | None:
-        """Shifts the last penalty timestamp forward by the duration of one pause.
+    def resume_penalty(self, pause: "Pause") -> float | None:
+        """Shifts the last penalty timestamp forward by the part of a pause it was waiting through.
+
+        A penalty applied before the pause is shifted by the whole pause; one applied during it
+        (or before the game started) is shifted to the resume, so it lasts its full duration of
+        play either way.
 
         Args:
-            elapsed_time_during_pause (float): Seconds the pause that just ended lasted.
+            pause (Pause): The pause that just ended.
 
         Returns:
             float | None: Updated penalty timestamp, or None if no penalty was ever applied.
         """
         if self._last_penalty is not None:
-            self._last_penalty += elapsed_time_during_pause
+            self._last_penalty += pause.end - max(self._last_penalty, pause.start)
         return self._last_penalty
 
     def get_stats(self) -> PlayerStats:

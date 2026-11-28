@@ -5,6 +5,8 @@ Every test runs on the ``fake_clock`` fixture, so time only moves when a test sa
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from pyset.modules.game.game import Game
 from tests.game_support import (
     ALICE,
@@ -19,6 +21,7 @@ from tests.game_support import (
 
 if TYPE_CHECKING:
     from pyset.modules.game.models import PlayerStats
+    from pyset.modules.game.player import Player
     from tests.game_support import FakeClock
 
 #: Seconds Alice takes to find her first set.
@@ -75,6 +78,19 @@ def _pause_for(game: Game, clock: "FakeClock", seconds: float) -> None:
     game.update_game(enable_pause=False)
 
 
+def _assert_blocked_for_exactly_the_penalty(player: "Player", clock: "FakeClock") -> None:
+    """Checks a player is blocked for exactly PENALTY_SECONDS of play from now, the game running.
+
+    Args:
+        player: The penalized player.
+        clock: The fake clock.
+    """
+    clock.advance(PENALTY_SECONDS - EPSILON_SECONDS)
+    assert player.is_under_penalty(PENALTY_SECONDS) is True
+    clock.advance(EPSILON_SECONDS)
+    assert player.is_under_penalty(PENALTY_SECONDS) is False
+
+
 def _alice_answers_after(game: Game, clock: "FakeClock", seconds: float) -> list[int]:
     """Lets time pass, then has Alice submit the first set on the board.
 
@@ -106,7 +122,6 @@ def test_each_valid_set_starts_a_new_round(fake_clock: "FakeClock") -> None:
     game = started_game(ALICE)
     fake_clock.advance(FIRST_ANSWER)
     _ = game.submit_set_from_player_name(ALICE, first_set(game))
-    game.update_game(enable_pause=False)  # What the API does after every submission
 
     answers = _alice_answers_after(game, fake_clock, SECOND_ANSWER)
 
@@ -153,7 +168,6 @@ def test_a_wrong_set_does_not_restart_the_round_clock(fake_clock: "FakeClock") -
     game = started_game(ALICE, BOB)
     fake_clock.advance(WRONG_SET_AT)
     _ = game.submit_set_from_player_name(BOB, invalid_triple(game.grid))
-    game.update_game(enable_pause=False)  # What the API does after every submission
 
     answers = _alice_answers_after(game, fake_clock, FOUND_AFTER_WRONG_SET)
 
@@ -193,15 +207,14 @@ def test_penalty_blocks_until_exactly_its_duration(fake_clock: "FakeClock") -> N
     assert (accepted.status, accepted.error) == (True, "")
 
 
-def test_no_penalty_time_never_blocks(fake_clock: "FakeClock") -> None:
+@pytest.mark.usefixtures("fake_clock")
+def test_no_penalty_time_never_blocks() -> None:
     """With a 0 s penalty, a player can submit at the very instant of their wrong set."""
     game = started_game(ALICE)
-    penalized_at = fake_clock.now
     _ = game.submit_set_from_player_name(ALICE, invalid_triple(game.grid))
 
     result = game.submit_set_from_player_name(ALICE, first_set(game))
 
-    assert fake_clock.now == penalized_at
     assert result.status is True
 
 
@@ -218,25 +231,33 @@ def test_paused_time_does_not_count_towards_a_penalty(fake_clock: "FakeClock") -
 def test_each_resume_shifts_penalties_by_that_pause_only(fake_clock: "FakeClock") -> None:
     """Two 5 s pauses push a penalty by 10 s in total, not 5 + (5 + 5)."""
     game = _penalized_alice()
-    alice = game.get_players()[0]
 
     _pause_for(game, fake_clock, PAUSE_SECONDS)
     _pause_for(game, fake_clock, PAUSE_SECONDS)
 
     # No running time has passed since the penalty: all of it is still to serve, no more.
-    fake_clock.advance(PENALTY_SECONDS - EPSILON_SECONDS)
-    assert alice.is_under_penalty(PENALTY_SECONDS) is True
-    fake_clock.advance(EPSILON_SECONDS)
-    assert alice.is_under_penalty(PENALTY_SECONDS) is False
+    _assert_blocked_for_exactly_the_penalty(game.get_players()[0], fake_clock)
 
 
-def test_penalty_ends_after_its_running_time_despite_pauses(fake_clock: "FakeClock") -> None:
-    """With two pauses in between, the penalty is over after exactly P running seconds."""
-    game = _penalized_alice()
-    _pause_for(game, fake_clock, PAUSE_SECONDS)
-    _pause_for(game, fake_clock, PAUSE_SECONDS)
+def test_a_penalty_applied_during_a_pause_starts_at_the_resume(fake_clock: "FakeClock") -> None:
+    """The part of the pause before the penalty doesn't lengthen it: it lasts P seconds of play."""
+    game = started_game(ALICE, penalty=PENALTY_SECONDS)
+    game.update_game(enable_pause=True)
+    fake_clock.advance(PAUSE_SECONDS)
+    _ = game.apply_penalty_from_player_name(ALICE)
+    fake_clock.advance(PAUSE_SECONDS)
+    game.update_game(enable_pause=False)
 
-    fake_clock.advance(PENALTY_SECONDS)
-    result = game.submit_set_from_player_name(ALICE, first_set(game))
+    _assert_blocked_for_exactly_the_penalty(game.get_players()[0], fake_clock)
 
-    assert result.status is True
+
+def test_a_penalty_applied_before_the_start_starts_with_the_game(fake_clock: "FakeClock") -> None:
+    """Time spent in a NEW game doesn't serve a penalty: it lasts P seconds from the start."""
+    game = Game(seeded_grid())
+    _ = game.set_penalty_time(PENALTY_SECONDS)
+    _ = game.add_player(ALICE)
+    _ = game.apply_penalty_from_player_name(ALICE)
+    fake_clock.advance(LONG_PAUSE_SECONDS)
+    game.update_game(enable_pause=False)
+
+    _assert_blocked_for_exactly_the_penalty(game.get_players()[0], fake_clock)

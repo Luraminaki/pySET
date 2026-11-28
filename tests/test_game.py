@@ -6,11 +6,11 @@ from typing import TYPE_CHECKING
 import pytest
 
 from pyset.modules.game.game import Game, GameState
+from pyset.modules.web.models import SET_SIZE
 from tests.game_support import (
     ALICE,
     BOB,
     DECK_SIZE,
-    SET_SIZE,
     STANDARD_BOARD_SIZE,
     first_set,
     invalid_triple,

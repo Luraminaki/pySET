@@ -278,8 +278,8 @@ class Game:
     def toggle_timer(self, enable_pause: bool = False) -> None:
         """Pauses or starts/resumes the game timer.
 
-        Resuming shifts every penalty by the length of the pause that just ended, so paused time
-        doesn't count towards serving it.
+        Resuming shifts every penalty by the part of the pause that just ended (or of the time
+        before the start) it was waiting through, so only play time serves it.
 
         Args:
             enable_pause (bool, optional): Whether to pause the game. Defaults to False.
@@ -292,9 +292,10 @@ class Game:
             self._game_state = GameState.PAUSED
             return
 
-        pause_seconds = self._clock.run()
-        for player in self._players:
-            _ = player.resume_penalty(pause_seconds)
+        pause = self._clock.run()
+        if pause is not None:
+            for player in self._players:
+                _ = player.resume_penalty(pause)
         self._game_state = GameState.RUNNING
 
     def reset_timer(self) -> None:

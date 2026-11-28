@@ -19,6 +19,7 @@ from collections import Counter
 from typing import TYPE_CHECKING
 
 from flask_classful import route  # pyright: ignore[reportMissingTypeStubs]  # ships no typing
+from pydantic import model_validator
 from pydantic_settings import BaseSettings
 
 from pyset.modules.web.api_export import export
@@ -40,9 +41,10 @@ if TYPE_CHECKING:
 #: class for its sources through ``settings_customise_sources`` (``AppConfig``'s precedence).
 FRAMEWORK_HOOKS = {"visit_Name", BaseSettings.settings_customise_sources.__name__}
 #: Decorators of functions a framework reaches without the project naming them: ``register_api``
-#: serves every ``@export`` method of the API object (found by ``inspect.getmembers``), and
-#: Flask-Classful routes every ``@route`` method of a registered view.
-HOOK_DECORATORS = frozenset({export.__name__, route.__name__})
+#: serves every ``@export`` method of the API object (found by ``inspect.getmembers``),
+#: Flask-Classful routes every ``@route`` method of a registered view, and pydantic runs every
+#: ``@model_validator`` of a model it validates.
+HOOK_DECORATORS = frozenset({export.__name__, route.__name__, model_validator.__name__})
 #: pytest fixtures are used by parameter name, not called: see :func:`unrequested_fixtures`.
 FIXTURE_DECORATOR = "fixture"
 TEST_DIR = "tests"
@@ -410,31 +412,32 @@ def test_planted_dead_code_is_found() -> None:
         + "def used():\n    return LIMIT\n"
         + "def dead():\n    return used()\n"
         + "def hinted() -> 'Kept': ...\n"
-        + "class Kept:\n    def __len__(self): return 0\n"
-        + "    @property\n    def unread(self): ...\n"
-        + "".join(f"    def {hook}(self): ...\n" for hook in sorted(FRAMEWORK_HOOKS))
-        + "".join(
-            f"    @{marker}\n    def by_{marker}(self): ...\n" for marker in sorted(HOOK_DECORATORS)
-        )
-        + "    @functools.cache\n    def cached(self): ...\n"
         + 'def documented():\n    """Unlike only_in_docstring."""\n'
         + "def only_in_docstring(): ...\n"
         + "def recursive(n):\n    return recursive(n - 1)\n"
         + "class Parser(HTMLParser):\n    def handle_endtag(self, tag): ...\n"
         + "@pytest.fixture\ndef checked_as_a_fixture(): ...\n"
         + "pytestmark = pytest.mark.usefixtures('checked_as_a_fixture')\n"
+        + "class Kept:\n    def __len__(self): return 0\n"
+        + "    @property\n    def unread(self): ...\n"
+        + "    @functools.cache\n    def cached(self): ...\n"
+        # Last, so adding a hook moves no line the assertion names.
+        + "".join(f"    def {hook}(self): ...\n" for hook in sorted(FRAMEWORK_HOOKS))
+        + "".join(
+            f"    @{marker}\n    def by_{marker}(self): ...\n" for marker in sorted(HOOK_DECORATORS)
+        )
     )
     # `ast.walk` order: module level first, then the classes' members.
     assert unreferenced({"m.py": product}) == [
         "m.py:5 dead",
         "m.py:7 hinted",
-        "m.py:20 documented",
-        "m.py:22 only_in_docstring",
-        "m.py:23 recursive",
-        "m.py:25 Parser",
-        "m.py:11 unread",
-        "m.py:19 cached",
-        "m.py:26 handle_endtag",
+        "m.py:8 documented",
+        "m.py:10 only_in_docstring",
+        "m.py:11 recursive",
+        "m.py:13 Parser",
+        "m.py:14 handle_endtag",
+        "m.py:21 unread",
+        "m.py:23 cached",
         "m.py:2 UNUSED",
     ]
 

@@ -8,7 +8,7 @@ import pytest
 from pyset.modules.game.game import Game, GameState
 from pyset.modules.game.models import SubmitSetResult
 from pyset.modules.misc.helpers import StatusFunction
-from pyset.modules.web.models import PLAYER_NAME_MIN_CHARS, ApiError
+from pyset.modules.web.models import PLAYER_NAME_MIN_CHARS, SET_SIZE, ApiError
 from pyset.session_store import SessionStore
 from tests.api_support import (
     ADMIN_SECRET,
@@ -26,7 +26,6 @@ from tests.game_support import (
     ALICE,
     BOB,
     PENALTY_SECONDS,
-    SET_SIZE,
     first_set,
     invalid_triple,
     play_until_ended,
@@ -246,6 +245,15 @@ def test_submit_set_for_an_unknown_player_is_player_not_found(vm: "ViewModelApp"
     assert (resp["status"], resp["error"]) == (ERROR, ApiError.PLAYER_NOT_FOUND)
 
 
+def test_apply_penalty_to_an_unknown_player_is_player_not_found(vm: "ViewModelApp") -> None:
+    """The error says why: a bare ERROR with an empty code left the caller guessing."""
+    _ = start_game(vm, ALICE)
+
+    resp = vm.apply_penalty(body(playerName=BOB)).model_dump()
+
+    assert (resp["status"], resp["error"]) == (ERROR, ApiError.PLAYER_NOT_FOUND)
+
+
 @pytest.mark.usefixtures("fake_clock")
 def test_submit_set_under_penalty_is_player_under_penalty(vm: "ViewModelApp") -> None:
     """A penalised player's next try is refused as an ERROR, not a second wrong set."""
@@ -339,6 +347,7 @@ def test_the_session_whose_secret_is_checked_is_the_one_acted_on(
 
     _ = vm.add_player(body(game_secret=GAME_SECRET, name=ALICE))
 
+    assert [player.name for player in checked.game.get_players()] == [ALICE]
     assert replacement.game.get_players() == []
 
 

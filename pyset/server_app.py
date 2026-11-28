@@ -16,7 +16,12 @@ from werkzeug.exceptions import HTTPException
 
 from pyset.modules.misc.logging_utils import configure_launcher_logging
 from pyset.modules.misc.models import AppConfig
-from pyset.modules.web.app_factory import TemplateView, handle_http_error, register_api
+from pyset.modules.web.app_factory import (
+    NOT_FOUND_TEMPLATE,
+    TemplateView,
+    handle_http_error,
+    register_api,
+)
 from pyset.view_model_app import ViewModelApp
 
 logger = logging.getLogger()
@@ -25,8 +30,9 @@ logger = logging.getLogger()
 #: secret and name at their limits) is a few hundred bytes.
 MAX_CONTENT_LENGTH = 4 * 1024
 #: Origins allowed to call the API from another origin: the Nuxt dev server (any port) calling
-#: the backend on :10000. Production serves the frontend itself, same-origin, and needs none.
-CORS_ORIGINS = re.compile(r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$")
+#: the backend on :10000, under every name ``flask/assets/helpers.js`` treats as local, plus
+#: IPv6's loopback. Production serves the frontend itself, same-origin, and needs none.
+CORS_ORIGINS = re.compile(r"^https?://(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?$")
 
 
 def create_app(
@@ -46,15 +52,17 @@ def create_app(
         scheme (str, optional): Unused; accepted because the gunicorn configs' ``wsgi_app`` passes
             it. Defaults to 'https://'.
         subdomain (str, optional): Unused, like `scheme`. Defaults to 'localhost'.
-        dist_path (str, optional): Absolute path to the built frontend. Defaults to ``flask/dist``
-            next to the directory the ``pyset`` package was imported from (the repo root when
-            started from there) -- override in tests that don't need the actual frontend build.
+        dist_path (str, optional): Path to the built frontend, absolute or relative to the
+            working directory. Defaults to ``flask/dist`` next to the directory the ``pyset``
+            package was imported from (the repo root when started from there) -- override in
+            tests that don't need the actual frontend build.
 
     Returns:
         Flask: The configured Flask application.
 
     Raises:
-        FileNotFoundError: If `config` or the built frontend directory doesn't exist.
+        FileNotFoundError: If `config`, the built frontend directory or its ``404.html`` doesn't
+            exist.
         pydantic.ValidationError: If `config` holds an invalid value.
     """
     del scheme, subdomain  # see Args: kept so the deployed wsgi_app call stays valid
@@ -64,14 +72,19 @@ def create_app(
     configure_launcher_logging(logger, log_file_stem=conf.service_id)
     logger.setLevel(conf.logging_level)
 
+    # Resolved: Flask reads a relative folder against the package, not the working directory.
     resolved_dist_path = (
-        Path(dist_path).expanduser()
+        Path(dist_path).expanduser().resolve()
         if dist_path
         else Path(__file__).absolute().parent.parent / "flask" / "dist"
     )
     if not resolved_dist_path.is_dir():
         missing = resolved_dist_path.as_posix()
         raise FileNotFoundError(f"WebApp generation failed or was not initiated: {missing} missing")
+    not_found_page = resolved_dist_path / NOT_FOUND_TEMPLATE
+    if not not_found_page.is_file():
+        missing = not_found_page.as_posix()
+        raise FileNotFoundError(f"WebApp build incomplete: {missing} missing")
 
     app = Flask(
         __name__,

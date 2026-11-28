@@ -4,6 +4,7 @@
 
 import json
 import logging
+import time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -15,7 +16,12 @@ from pyset.modules.misc.models import AppConfig
 from pyset.modules.web.app_factory import NOT_FOUND_TEMPLATE
 from pyset.session_store import SessionStore
 from pyset.view_model_app import ViewModelApp
-from tests.api_support import INDEX_PAGE, NOT_FOUND_PAGE, UNIT_CONFIG
+from tests.api_support import (
+    INDEX_PAGE,
+    NOT_FOUND_PAGE,
+    UNIT_CONFIG,
+    clear_config_environment,
+)
 from tests.game_support import FAKE_CLOCK_START, FakeClock
 
 if TYPE_CHECKING:
@@ -28,17 +34,18 @@ if TYPE_CHECKING:
 def _isolated_from_real_environment(tmp_path: "Path", monkeypatch: pytest.MonkeyPatch) -> None:
     """Keeps tests deterministic regardless of the developer's own shell/.env setup.
 
-    AppConfig reads PYSET_ADMIN_SECRET from the environment and from a `.env` file in the working
-    directory, and both take precedence over whatever a fixture passes explicitly. Without this,
-    a developer who has set up `.env`/the env var for their own local server run would see fixtures
-    like `secret='top-secret'` silently overridden when running the test suite. Working in
-    `tmp_path` also keeps the rotating log file of `create_app` out of the repo.
+    AppConfig reads every field (``MAX_SESSIONS``, ``SECRET``, ``PYSET_ADMIN_SECRET``...) from the
+    environment, in any case, and from a `.env` file in the working directory, and both take
+    precedence over whatever a fixture passes explicitly. Without this, a developer who has set
+    any of them for their own local server run would see fixtures like `secret='top-secret'`
+    silently overridden when running the test suite. Working in `tmp_path` also keeps the
+    rotating log file of `create_app` out of the repo.
 
     Args:
         tmp_path: Pytest's per-test temporary directory.
         monkeypatch: Pytest's monkeypatch fixture.
     """
-    monkeypatch.delenv("PYSET_ADMIN_SECRET", raising=False)
+    clear_config_environment(monkeypatch)
     monkeypatch.chdir(tmp_path)
 
 
@@ -138,5 +145,5 @@ def fake_clock(monkeypatch: pytest.MonkeyPatch) -> FakeClock:
     """
     clock = FakeClock(FAKE_CLOCK_START)
     for module in (player_module, round_clock_module):
-        monkeypatch.setattr(module, "time", clock)
+        monkeypatch.setattr(module, time.__name__, clock)
     return clock

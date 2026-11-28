@@ -27,6 +27,9 @@ RACERS = 20
 RACE_MAX_SESSIONS = 2
 #: Longest any thread of the concurrency scenarios may wait, in seconds (only hit on a bug).
 THREAD_TIMEOUT = 5.0
+#: How long a thread blocked by a held session lock is watched, in seconds: ample for a lock that
+#: doesn't serialize to let it in, and all a passing test pays for the check.
+BLOCKED_PROBE_SECONDS = 0.05
 
 
 def _make_session(last_accessed: int | None = None) -> GameSession:
@@ -83,6 +86,41 @@ def _full_store_with_an_expired_session() -> SessionStore:
     return store
 
 
+class _Workers:
+    """Threads whose failures reach the test: an assert or error in a worker fails the test."""
+
+    def __init__(self) -> None:
+        """Starts with no thread."""
+        self._threads: list[threading.Thread] = []
+        self._errors: list[Exception] = []
+
+    def start(self, target: "Callable[[], object]") -> None:
+        """Runs a callable in a new thread, keeping whatever it raises for :meth:`join`.
+
+        Args:
+            target: What the thread runs.
+        """
+
+        def run() -> None:
+            """Runs the target, recording its exception instead of losing it in the thread."""
+            try:
+                _ = target()
+            # A thread's top level: whatever a worker raises must reach the test thread.
+            except Exception as error:  # pylint: disable=broad-exception-caught  # see above
+                self._errors.append(error)
+
+        thread = threading.Thread(target=run)
+        self._threads.append(thread)
+        thread.start()
+
+    def join(self) -> None:
+        """Waits for every thread, then fails if one is stuck or raised."""
+        for thread in self._threads:
+            thread.join(timeout=THREAD_TIMEOUT)
+        assert not any(thread.is_alive() for thread in self._threads), "a thread is stuck"
+        assert self._errors == []
+
+
 def _run_together(targets: "list[Callable[[], object]]") -> None:
     """Runs callables in threads released at the same instant, and waits for all of them.
 
@@ -108,12 +146,10 @@ def _run_together(targets: "list[Callable[[], object]]") -> None:
 
         return run
 
-    threads = [threading.Thread(target=released(target)) for target in targets]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=THREAD_TIMEOUT)
-    assert not any(thread.is_alive() for thread in threads), "a thread is stuck"
+    workers = _Workers()
+    for target in targets:
+        workers.start(released(target))
+    workers.join()
 
 
 def test_starts_empty(session_store: SessionStore) -> None:
@@ -210,6 +246,7 @@ def test_concurrent_creations_never_exceed_max_sessions() -> None:
 
     assert len(store) == RACE_MAX_SESSIONS
     assert outcomes.count(CreateOutcome.CREATED) == RACE_MAX_SESSIONS
+    assert outcomes.count(CreateOutcome.FULL) == RACERS - RACE_MAX_SESSIONS
 
 
 def test_clear_removes_everything(session_store: SessionStore) -> None:
@@ -305,8 +342,9 @@ def test_locked_serializes_concurrent_access_to_the_same_session(
     """A second holder waits until the first one leaves the block."""
     _ = session_store.create_if_missing(GAME_IDS[0], _make_session)
     order: list[str] = []
-    first_is_in = threading.Event()
-    release_first = threading.Event()
+    first_is_in, second_is_starting = threading.Event(), threading.Event()
+    second_is_in, release_first = threading.Event(), threading.Event()
+    workers = _Workers()
 
     def hold_the_lock() -> None:
         """Holds the session until told to leave."""
@@ -318,24 +356,21 @@ def test_locked_serializes_concurrent_access_to_the_same_session(
 
     def acquire_afterwards() -> None:
         """Enters once the first holder has left."""
+        second_is_starting.set()
         with session_store.locked(GAME_IDS[0]):
             order.append("second-in")
+            second_is_in.set()
 
-    first = threading.Thread(target=hold_the_lock)
-    second = threading.Thread(target=acquire_afterwards)
-    first.start()
+    workers.start(hold_the_lock)
     assert first_is_in.wait(timeout=THREAD_TIMEOUT)
-    second.start()
+    workers.start(acquire_afterwards)
+    assert second_is_starting.wait(timeout=THREAD_TIMEOUT)
 
-    # Without a sleep: the second thread can't finish while the first holds the lock.
-    second.join(timeout=0)
-    assert second.is_alive()
+    # The second thread is on its way in: a lock that doesn't serialize lets it through.
+    assert not second_is_in.wait(timeout=BLOCKED_PROBE_SECONDS)
     release_first.set()
-    first.join(timeout=THREAD_TIMEOUT)
-    second.join(timeout=THREAD_TIMEOUT)
+    workers.join()
 
-    assert not first.is_alive()
-    assert not second.is_alive()
     assert order == ["first-in", "first-out", "second-in"]
 
 

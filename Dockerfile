@@ -6,9 +6,10 @@
 #   docker build -t pyset .
 #   docker run -d -p 10000:10000 -e PYSET_ADMIN_SECRET="some-long-random-value" pyset
 
-# Stage 1: build the frontend. flask/package.json asks for Node >=22 <25; `lts` follows Node's
-# current LTS line.
-FROM node:lts-alpine AS buildfront
+# Stage 1: build the frontend. flask/package.json asks for Node >=22 <25, so the image is pinned
+# to Node 24: `lts` follows Node's newest LTS line, which has moved past that range. (Render builds
+# with its own Node, not with this file.)
+FROM node:24-alpine AS buildfront
 
 COPY ./flask /flask
 

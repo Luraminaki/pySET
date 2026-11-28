@@ -8,12 +8,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from pyset.modules.game.set import Grid
+from pyset.modules.web.models import SET_SIZE
 from tests.game_support import (
     CLASSIC_FLAVORS,
     DECK_SIZE,
     GRID_SEED,
     NO_SET_DEAL_SEED,
-    SET_SIZE,
     SETS_IN_DECK,
     STANDARD_BOARD_SIZE,
     all_different_pair,

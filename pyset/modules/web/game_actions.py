@@ -37,14 +37,11 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-#: Refusals ``Game.submit_set_from_player_name`` reports in ``SubmitSetResult.error``: the set
-#: wasn't played, so the answer is an ERROR (the frontend penalises only a SUCCESS with
-#: ``is_valid=False``).
-SUBMIT_REFUSALS: dict[str, ApiError] = {
-    "GAME_ENDED": ApiError.NOT_ALLOWED,
-    "GAME_NOT_RUNNING": ApiError.NOT_ALLOWED,
-    "PLAYER_IS_NONE": ApiError.PLAYER_NOT_FOUND,
-}
+#: Refusals ``Game.submit_set_from_player_name`` reports in ``SubmitSetResult.error`` that don't
+#: answer NOT_ALLOWED: the set wasn't played, so the answer is an ERROR (the frontend penalises
+#: only a SUCCESS with ``is_valid=False``). Its ``GAME_ENDED``/``GAME_NOT_RUNNING`` can't reach
+#: here: :func:`submit_set` refuses a game that isn't RUNNING before asking it.
+SUBMIT_REFUSALS: dict[str, ApiError] = {"PLAYER_IS_NONE": ApiError.PLAYER_NOT_FOUND}
 #: Suffix of the game's ``PLAYER_<NAME>_STILL_UNDER_PENALTY`` refusal.
 UNDER_PENALTY_SUFFIX = "_STILL_UNDER_PENALTY"
 #: Prefix of the game's ``INVALID_SET_PENALTY_APPLIED_TO_<NAME>``: a set played, and wrong.
@@ -195,6 +192,7 @@ def submit_set(request: "SubmitSetRequest", session: "GameSession") -> ApiRespon
         ApiResponse: The verdict, or the error envelope.
     """
     game = session.game
+    # Before the cards check: a paused board isn't the player's to look at.
     if game.get_game_state() != GameState.RUNNING.name:
         return error_response(ApiError.NOT_ALLOWED)
 
@@ -226,12 +224,20 @@ def apply_penalty(request: "ApplyPenaltyRequest", session: "GameSession") -> Api
         session (GameSession): The locked session.
 
     Returns:
-        ApiResponse: The game state; status ERROR if the player is unknown.
+        ApiResponse: The game state; status ERROR with ``PLAYER_NOT_FOUND`` if the player is
+        unknown (the only way the game refuses a penalty).
     """
     game = session.game
     result = game.apply_penalty_from_player_name(request.player_name)
-    status = StatusFunction.SUCCESS if result.status else StatusFunction.ERROR
-    return GameStateResponse(status=status.name, game_state=game.get_game_state())
+    if result.status:
+        return GameStateResponse(
+            status=StatusFunction.SUCCESS.name, game_state=game.get_game_state()
+        )
+    return GameStateResponse(
+        status=StatusFunction.ERROR.name,
+        error=ApiError.PLAYER_NOT_FOUND,
+        game_state=game.get_game_state(),
+    )
 
 
 def change_game_state(request: "ChangeGameStateRequest", session: "GameSession") -> ApiResponse:

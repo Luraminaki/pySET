@@ -6,16 +6,31 @@
 """
 
 import importlib.metadata
-from typing import TYPE_CHECKING, ClassVar, Literal, override
+from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self, override
 
-from pydantic import AliasChoices, BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 if TYPE_CHECKING:
     from pydantic_settings import PydanticBaseSettingsSource
 
-#: Level names ``logging.Logger.setLevel`` accepts.
-LoggingLevel = Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG", "NOTSET"]
+
+def _upper_case(value: object) -> object:
+    """Upper-cases a string, so a level name is accepted in any case (``info`` is ``INFO``).
+
+    Args:
+        value (object): The raw value.
+
+    Returns:
+        object: The upper-cased string, anything else unchanged (for the Literal to refuse).
+    """
+    return value.upper() if isinstance(value, str) else value
+
+
+#: Level names ``logging.Logger.setLevel`` accepts, in any case (stored upper-case).
+LoggingLevel = Annotated[
+    Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG", "NOTSET"], BeforeValidator(_upper_case)
+]
 
 
 class AIDifficultyConfig(BaseModel):
@@ -33,8 +48,9 @@ class AppConfig(BaseSettings):
     (case-insensitive, e.g. ``MAX_SESSIONS``; ``ai`` as JSON), or by the same line in a ``.env``
     file in the working directory (``flask/`` under gunicorn, whose configs chdir there). Both take
     precedence over ``config.json`` (see :meth:`settings_customise_sources`). ``secret`` is read
-    from ``PYSET_ADMIN_SECRET`` (or ``SECRET``), so the real value never has to sit in plaintext in
-    a file that gets committed.
+    from ``PYSET_ADMIN_SECRET`` (or ``SECRET``, which it beats when both are set), so the real
+    value never has to sit in plaintext in a file that gets committed. ``logging_level`` is
+    case-insensitive.
 
     Field aliases mirror the exact SCREAMING_SNAKE_CASE keys used in ``config.json`` (and consumed
     verbatim by the Vue frontend via the ``get_config`` endpoint), while the Python-facing attribute
@@ -61,9 +77,24 @@ class AppConfig(BaseSettings):
     submit_timeout_seconds: int = Field(default=10, alias="SUBMIT_TIMEOUT_SECONDS")
     penalty_timeout_seconds: int = Field(default=20, alias="PENALTY_TIMEOUT_SECONDS")
     ai: AIDifficultyConfig = Field(default_factory=AIDifficultyConfig)
-    secret: str = Field(
-        default="", validation_alias=AliasChoices("secret", "PYSET_ADMIN_SECRET"), repr=False
+    secret: str = Field(default="", repr=False)
+    # Not an AliasChoices of `secret`: pydantic-settings then keys config.json's value by the
+    # first choice and the environment's by the one found, and the merge picks the first choice,
+    # so `SECRET` would lose to config.json. A field of its own keeps every source's precedence.
+    admin_secret: str | None = Field(
+        default=None, alias="PYSET_ADMIN_SECRET", exclude=True, repr=False
     )
+
+    @model_validator(mode="after")
+    def _documented_secret_wins(self) -> Self:
+        """Makes ``PYSET_ADMIN_SECRET``, when set, the admin secret, over ``secret``/``SECRET``.
+
+        Returns:
+            Self: This configuration.
+        """
+        if self.admin_secret is not None:
+            self.secret = self.admin_secret
+        return self
 
     @classmethod
     @override

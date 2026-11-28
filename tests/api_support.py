@@ -1,16 +1,22 @@
 """Constants and helpers shared by the API tests (view model, HTTP and contract tests)."""
 
 import json
+import os
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
+from pydantic import AliasChoices, AliasPath
+
+from pyset.modules.misc.models import AppConfig
 from pyset.modules.web.app_factory import API_ROUTE_PREFIX
 from tests.game_support import ALICE
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    import pytest
     from flask.testing import FlaskClient
+    from pydantic.fields import FieldInfo
 
     from pyset.modules.game.game import Game
     from pyset.view_model_app import ViewModelApp
@@ -144,3 +150,52 @@ def post_text(client: "FlaskClient", endpoint: "Callable[..., object]", payload:
     resp = client.post(api_url(endpoint), data=json.dumps(payload), content_type=TEXT_PLAIN)
     assert resp.status_code == HTTPStatus.OK
     return resp.get_json()
+
+
+def _alias_names(alias: "str | AliasPath | AliasChoices | None") -> set[str]:
+    """Lists the top-level names a validation alias matches.
+
+    Args:
+        alias: A field's alias or validation alias.
+
+    Returns:
+        set[str]: The names (an AliasPath matches on its first key).
+    """
+    if isinstance(alias, str):
+        return {alias}
+    if isinstance(alias, AliasPath):
+        return {key for key in alias.path[:1] if isinstance(key, str)}
+    if isinstance(alias, AliasChoices):
+        return set().union(*(_alias_names(choice) for choice in alias.choices))
+    return set()
+
+
+def _env_names(field_name: str, field: "FieldInfo") -> set[str]:
+    """Lists the names an AppConfig field can be read from: its own, its alias, its choices.
+
+    Args:
+        field_name: The attribute name.
+        field: The field's metadata.
+
+    Returns:
+        set[str]: The names.
+    """
+    return {field_name} | _alias_names(field.alias) | _alias_names(field.validation_alias)
+
+
+#: Every environment variable AppConfig can read, lower-cased: it matches them in any case.
+CONFIG_ENV_NAMES = frozenset(
+    name.lower()
+    for field_name, field in AppConfig.model_fields.items()
+    for name in _env_names(field_name, field)
+)
+
+
+def clear_config_environment(monkeypatch: "pytest.MonkeyPatch") -> None:
+    """Removes, for one test, every environment variable that could feed AppConfig, in any case.
+
+    Args:
+        monkeypatch: Pytest's monkeypatch fixture, which restores them afterwards.
+    """
+    for name in [name for name in os.environ if name.lower() in CONFIG_ENV_NAMES]:
+        monkeypatch.delenv(name)

@@ -2,9 +2,8 @@
 
 from typing import TYPE_CHECKING
 
-import pytest
-
 from pyset.modules.game.player import Player
+from pyset.modules.game.round_clock import Pause
 from tests.game_support import ALICE, PAUSE_SECONDS, PENALTY_SECONDS
 
 if TYPE_CHECKING:
@@ -43,6 +42,20 @@ def _reject(_cards: list[int]) -> bool:
         bool: Always False.
     """
     return False
+
+
+def _pause_from_now(clock: "FakeClock") -> Pause:
+    """Lets PAUSE_SECONDS pass as a pause starting now.
+
+    Args:
+        clock: The fake clock.
+
+    Returns:
+        Pause: The pause that just ended.
+    """
+    start = clock.now
+    clock.advance(PAUSE_SECONDS)
+    return Pause(start=start, end=clock.now)
 
 
 def test_get_stats_defaults() -> None:
@@ -104,19 +117,31 @@ def test_penalty_blocks_until_exactly_its_duration(fake_clock: "FakeClock") -> N
     assert player.is_under_penalty(PENALTY_SECONDS) is False
 
 
-def test_resume_penalty_is_a_noop_when_never_penalized() -> None:
+def test_resume_penalty_is_a_noop_when_never_penalized(fake_clock: "FakeClock") -> None:
     """Shifting a penalty that doesn't exist leaves the player free."""
     player = Player(ALICE)
 
-    assert player.resume_penalty(elapsed_time_during_pause=PAUSE_SECONDS) is None
+    assert player.resume_penalty(_pause_from_now(fake_clock)) is None
 
 
-@pytest.mark.usefixtures("fake_clock")
-def test_resume_penalty_shifts_the_penalty_clock_forward() -> None:
-    """The penalty stamp moves forward by the pause length."""
+def test_resume_penalty_shifts_an_earlier_penalty_by_the_whole_pause(
+    fake_clock: "FakeClock",
+) -> None:
+    """A penalty applied before the pause moves forward by the pause length."""
     player = Player(ALICE)
     penalized_at = player.apply_penalty()
 
-    assert player.resume_penalty(elapsed_time_during_pause=PAUSE_SECONDS) == (
-        penalized_at + PAUSE_SECONDS
-    )
+    assert player.resume_penalty(_pause_from_now(fake_clock)) == penalized_at + PAUSE_SECONDS
+
+
+def test_resume_penalty_moves_a_penalty_applied_during_the_pause_to_its_end(
+    fake_clock: "FakeClock",
+) -> None:
+    """A penalty applied mid-pause is served from the resume: the pause before it doesn't count."""
+    player = Player(ALICE)
+    pause_start = fake_clock.now
+    fake_clock.advance(PAUSE_SECONDS)
+    _ = player.apply_penalty()
+    fake_clock.advance(PAUSE_SECONDS)
+
+    assert player.resume_penalty(Pause(start=pause_start, end=fake_clock.now)) == fake_clock.now

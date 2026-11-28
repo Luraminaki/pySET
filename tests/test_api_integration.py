@@ -2,6 +2,7 @@
 
 import json
 from http import HTTPStatus
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -24,14 +25,26 @@ from tests.game_support import ALICE
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
     from flask.testing import FlaskClient
 
-#: Origins of the Nuxt dev server, which calls the backend from another port.
-DEV_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:5173", "http://localhost")
+#: Origins of the Nuxt dev server, which calls the backend from another port: every host
+#: ``flask/assets/helpers.js`` treats as local, and IPv6's loopback.
+DEV_ORIGINS = (
+    "http://localhost:3000",
+    "http://127.0.0.1:5173",
+    "http://localhost",
+    "http://0.0.0.0:3000",
+    "http://[::1]:3000",
+)
 #: Origins that must not be allowed to call the API from a browser.
-FOREIGN_ORIGINS = ("https://evil.example", "http://localhost.evil.example", "null")
+FOREIGN_ORIGINS = (
+    "https://evil.example",
+    "http://localhost.evil.example",
+    "http://0.0.0.0.evil.example",
+    "http://[::1].evil.example",
+    "null",
+)
 #: Endpoints taking no parameter.
 NO_PARAMS_ENDPOINTS: "tuple[Callable[..., object], ...]" = (
     ViewModelApp.get_version,
@@ -148,7 +161,7 @@ def test_a_body_over_the_size_limit_is_refused(client: "FlaskClient") -> None:
 
 @pytest.mark.parametrize("origin", DEV_ORIGINS)
 def test_cors_allows_the_local_dev_server(client: "FlaskClient", origin: str) -> None:
-    """The Nuxt dev server on localhost / 127.0.0.1, any port, may call the API."""
+    """The Nuxt dev server on a local host name, any port, may call the API."""
     resp = client.get(api_url(ViewModelApp.get_config), headers={"Origin": origin})
 
     assert resp.headers.get("Access-Control-Allow-Origin") == origin
@@ -181,3 +194,24 @@ def test_a_missing_frontend_build_is_a_file_not_found_error(
 
     with pytest.raises(FileNotFoundError, match=dist.name):
         _ = server_app.create_app(str(config_file), dist_path=str(dist))
+
+
+def test_a_relative_frontend_path_serves_the_pages(config_file: "Path", dist_path: "Path") -> None:
+    """A dist path relative to the working directory is found, not read against the package."""
+    relative = dist_path.relative_to(Path.cwd())
+    app = server_app.create_app(str(config_file), dist_path=str(relative))
+
+    resp = app.test_client().get("/")
+
+    assert resp.status_code == HTTPStatus.OK
+    assert resp.get_data(as_text=True) == INDEX_PAGE
+
+
+def test_a_frontend_build_without_its_404_page_is_refused(
+    config_file: "Path", dist_path: "Path"
+) -> None:
+    """A build missing ``404.html`` fails at startup, not with a 500 on the first unknown page."""
+    (dist_path / NOT_FOUND_TEMPLATE).unlink()
+
+    with pytest.raises(FileNotFoundError, match=NOT_FOUND_TEMPLATE):
+        _ = server_app.create_app(str(config_file), dist_path=str(dist_path))

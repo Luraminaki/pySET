@@ -95,7 +95,7 @@ rebuilding the frontend, skip to [this section](#install-and-start-guide-server-
 
 Once done, open a new terminal in the directory `pySET` and type the following commands to build the
 WebUI. `npm run generate` writes the built site to `flask/dist`, which the server refuses to start
-without.
+without (it checks the directory and its `404.html`).
 
 ```sh
 cd flask
@@ -188,14 +188,14 @@ default built into the code (`pyset/modules/misc/models.py`), which is not alway
 | Key                       | Code default | `config.json` | What it does                                                         |
 |---------------------------|--------------|---------------|----------------------------------------------------------------------|
 | `service_id`              | `pySET`      | `pySET`       | Name of the log file (see [Log files](#log-files))                   |
-| `logging_level`           | `INFO`       | `INFO`        | `CRITICAL`, `ERROR`, `WARNING`, `INFO`, `DEBUG` or `NOTSET`          |
+| `logging_level`           | `INFO`       | `INFO`        | `CRITICAL`, `ERROR`, `WARNING`, `INFO`, `DEBUG` or `NOTSET`, case-insensitive (`info` works) |
 | `MAX_SESSIONS`            | `10`         | `5`           | Most game sessions at once                                           |
 | `SESSION_NAME_MAX_CHARS`  | `36`         | `36`          | Longest game id or game password                                     |
 | `SESSION_TTL_SECONDS`     | `1800`       | `1800`        | Idle time after which a session may be evicted, once `MAX_SESSIONS` is reached |
 | `MAX_PLAYERS`             | `4`          | `6`           | Most players in one game                                             |
 | `PLAYER_NAME_MAX_CHARS`   | `12`         | `12`          | Longest player name                                                  |
 | `SUBMIT_TIMEOUT_SECONDS`  | `10`         | `10`          | Time the frontend gives a player to pick a set                       |
-| `PENALTY_TIMEOUT_SECONDS` | `20`         | `10`          | How long a wrong set blocks a player                                 |
+| `PENALTY_TIMEOUT_SECONDS` | `20`         | `10`          | How long a wrong set blocks a player, in seconds of play: pauses and the time before the start don't count |
 | `ai`                      | same values  | see the file  | Thinking time (ms) of AI players, per difficulty (the API can't add one yet) |
 | `secret`                  | empty        | empty         | Admin secret of `delete_running_games`; empty disables that endpoint |
 
@@ -204,7 +204,8 @@ package's metadata.
 
 **Environment overrides.** Every key above can be overridden by an environment variable of the same
 name, in any case (`MAX_SESSIONS=3`, `LOGGING_LEVEL=DEBUG`; `ai` takes a JSON object), and so can
-the reported version (`VERSION`). `secret` is read from `PYSET_ADMIN_SECRET` (or `SECRET`). The
+the reported version (`VERSION`). `secret` is read from `PYSET_ADMIN_SECRET` (or `SECRET`;
+`PYSET_ADMIN_SECRET` wins when both are set). The
 order is: real environment variables, then a `.env` file, then the JSON file, then the code
 defaults. So check your environment for stray variables such as `MAX_SESSIONS` if a setting doesn't
 take.
@@ -302,7 +303,7 @@ for an open game) and can always answer `PARAMS_ERROR`, `INVALID_GAME_ID` (empty
 | `remove_player`        | *session*, `name`                | `players_stats`, `game_state`           | `NOT_ALLOWED` (game running)                                                |
 | `get_players_infos`    | *session*                        | `players_stats`, `game_state`           | -                                                                           |
 | `submit_set`           | *session*, `playerName`, `set`   | `is_valid`, `set`, `player_name`, `game_state` | `NOT_ALLOWED` (game not running), `CARDS_NOT_FOUND`, `PLAYER_NOT_FOUND`, `PLAYER_UNDER_PENALTY` |
-| `apply_penalty`        | *session*, `playerName`          | `game_state`                            | status `ERROR` with an empty `error` if the player is unknown               |
+| `apply_penalty`        | *session*, `playerName`          | `game_state`                            | `PLAYER_NOT_FOUND`                                                           |
 | `change_game_state`    | *session*, `enablePause`         | `grid`, `draw_pile`, `game_state`       | `PLAYER_NOT_FOUND` (no players), `NOT_ALLOWED` (game over)                  |
 | `reset_game`           | *session*, `hard`                | `game_state`                            | -                                                                           |
 | `get_game`             | *session*                        | `grid`, `draw_pile`, `game_state`       | -                                                                           |
@@ -332,7 +333,8 @@ never truncated.
 
 **Other paths.** Any other path under `/api/` gets HTTP 404 with `NOT_FOUND` in the same JSON
 shape; any unknown page gets the frontend's 404 page with an HTTP 404. Cross-origin calls are only
-allowed from `localhost` and `127.0.0.1` origins (any port), for the Nuxt dev server; the built
+allowed from `localhost`, `127.0.0.1`, `0.0.0.0` and `[::1]` origins (any port), for the Nuxt dev
+server; the built
 frontend is served by the server itself, from the same origin, and needs none.
 
 ## TESTING (WebUI - Front)
@@ -382,7 +384,7 @@ I wrote a `Dockerfile` as a training exercise and for those that want something 
 works beforehand...)
 
 It is an alternative to the native install, not what the live instance runs: the image builds the
-frontend, then starts `python -m pyset.server_app -c config.json`, i.e. Flask's built-in development
+frontend with Node 24 (`node:24-alpine`), then starts `python -m pyset.server_app -c config.json`, i.e. Flask's built-in development
 server, not gunicorn.
 
 ```sh

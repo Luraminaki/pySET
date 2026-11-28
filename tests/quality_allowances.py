@@ -1,8 +1,11 @@
-"""pySET's exceptions to the project-wide quality tests (dead code, repeated logic).
+"""pySET's own exceptions to the project-wide quality tests (dead code, repeated logic).
 
-Kept apart from ``test_unused.py`` and ``test_duplication.py``, whose detection logic stays the
-same as the other projects': only what is specific to pySET lives here. The ``KNOWN_*`` lists
-are frozen: they may only shrink, and a test fails on an entry that no longer applies.
+Kept apart from ``test_unused.py`` and ``test_duplication.py``: the gunicorn settings and the
+``KNOWN_*`` lists live here. The exemptions for what a framework calls by itself (``visit_Name``,
+``settings_customise_sources``, and the ``@export``, ``@route`` and ``@model_validator``
+methods) stay in ``test_unused.py``, as its ``FRAMEWORK_HOOKS`` and ``HOOK_DECORATORS``. The
+``KNOWN_*`` lists are frozen: they may only shrink, and a test fails on an entry that no longer
+applies.
 """
 
 from gunicorn.config import KNOWN_SETTINGS
