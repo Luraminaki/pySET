@@ -16,7 +16,7 @@
         <li><p>Press <b>HINT</b> to reveal a valid SET.</p></li>
         <li><p>Press <b>SET!</b> if you have found a valid set of cards, click on the cards before the submitting timer runs out, and press <b>Submit SET</b> when done selecting.</p></li>
         <li><p>Press <b>RESET</b> if you want to reset the game (<b>SOFT</b> will keep the current player(s), <b>HARD</b> will not).</p></li>
-        <li><p>Submitting an invalid SET, or failling in submitting a SET on time will result in a penalty: Future SET submition will refresh the penalty <b>ONLY IF</b> the aforementioned penalised player is still under the penalty.</p></li>
+        <li><p>Submitting an invalid SET, or failing to submit a SET on time, results in a penalty: a notice pops up, and that player can't submit another SET until the penalty bar runs out (pauses don't count).</p></li>
       </ul>
 
       <h2>HISTORY</h2>

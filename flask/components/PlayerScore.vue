@@ -8,8 +8,9 @@
       <li>
         <p>Type: {{ playersStat.is_ai ? "AI" : "Human" }}</p>
       </li>
+      <!-- TODO(dead?): AI players can't be added through the API yet; `difficulty` is a string, null for a human. -->
       <li v-if="playersStat.is_ai">
-        <p>Difficulty: {{ playersStat.difficulty.level.toUpperCase() }}</p>
+        <p>Difficulty: {{ playersStat.difficulty?.toUpperCase() }}</p>
       </li>
       <li>
         <p>Valid {{ playersStat.number_valid_sets > 1 ? 'submits' : 'submit' }}: {{ playersStat.number_valid_sets }}</p>

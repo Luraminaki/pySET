@@ -9,6 +9,26 @@ from package metadata at runtime.
 
 ## Unreleased
 
+- Frontend fixes:
+  - A wrong set is penalised once, by the server: the score no longer shows
+    two calls and two failed sets, and the penalty no longer restarts.
+  - The penalty notice is a toast that fades by itself instead of a dialog
+    to dismiss.
+  - A set sent before the submit time runs out is no longer penalised when
+    the network is slow; Submit SET can't be pressed twice for one turn.
+  - A failed penalty request no longer leaves the SET buttons stuck.
+  - A game the server lost (restart, or idle past `SESSION_TTL_SECONDS`)
+    sends the player back to Create / Join with a notice, instead of a dead
+    end of error messages.
+  - Every hint highlights its cards, a second hint in a row included.
+  - A set refused because the game was paused elsewhere reloads the board.
+  - Game ids, game passwords and player names are checked the way the
+    server checks them: surrounding spaces don't count, a name that differs
+    from a player's only by spaces is a duplicate, and the fields stop at the
+    configured lengths (`SESSION_NAME_MAX_CHARS`, `PLAYER_NAME_MAX_CHARS`).
+  - The version and game-count badges no longer show placeholder values
+    (`0.1.0`, `/ 10`) while the server starts.
+  - `config.test.json` has an admin `secret`, used by the end-to-end tests.
 - Light/dark theme toggle next to HELP: follows the OS/browser preference
   until toggled, then remembers the choice. README screenshots refreshed.
 - The game rules are enforced strictly: a set is exactly 3 distinct cards on

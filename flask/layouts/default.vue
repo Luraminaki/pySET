@@ -15,21 +15,24 @@
   </BNavbar>
 
   <ModalGenericMessage/>
+  <!-- Renders the toasts useToast() creates; mounted with the app, before any can be created. -->
+  <BOrchestrator/>
 
   <div class="mt-2 is-center">
 
     <b-modal v-model="store.firstLaunch" title="Create / Join" no-close-on-backdrop no-close-on-esc no-footer>
+      <BAlert :model-value="store.lostGameNotice != ''" variant="warning">{{ store.lostGameNotice }}</BAlert>
       <b-accordion>
         <b-accordion-item title="NEW" visible>
-          <BFormInput v-model="store.gameID" :state="store.validGameID" type="text" :placeholder="`Game ID (${store.minIDLength} characters minimum)`"/>
-          <BFormInput class="mt-1" v-model="store.gameSecret" type="password" :placeholder="`Password (Leave empty if free to join)`"/>
-          <BButton class="mt-2" pill :disabled="!store.validGameID" @click="store.createOrJoinGame(store.gameID, store.gameSecret)">
+          <BFormInput v-model="store.gameID" :state="store.validGameID" type="text" :maxlength="store.config.SESSION_NAME_MAX_CHARS" :placeholder="`Game ID (${GAME_ID_MIN_CHARS} characters minimum)`"/>
+          <BFormInput class="mt-1" v-model="store.gameSecret" type="password" :maxlength="store.config.SESSION_NAME_MAX_CHARS" :placeholder="`Password (Leave empty if free to join)`"/>
+          <BButton class="mt-2" pill :disabled="!store.validGameID || !store.validGameSecret" @click="store.createOrJoinGame(store.gameID, store.gameSecret)">
             CREATE / JOIN
           </BButton>
         </b-accordion-item>
         <b-accordion-item v-for="game in store.games" :key="game.game_id" :title="String(game.has_secret ? '🔒' : '') + game.game_id">
-          <BFormInput v-model="store.gameSecret" v-if="game.has_secret" type="password" :placeholder="`Password`"/>
-          <BButton class="mt-2" pill :disabled="game.has_secret && String(store.gameSecret) == ''" @click="store.createOrJoinGame(game.game_id, String(game.has_secret ? store.gameSecret : ''))">
+          <BFormInput v-model="store.gameSecret" v-if="game.has_secret" type="password" :maxlength="store.config.SESSION_NAME_MAX_CHARS" :placeholder="`Password`"/>
+          <BButton class="mt-2" pill :disabled="game.has_secret && (store.gameSecret.trim() == '' || !store.validGameSecret)" @click="store.createOrJoinGame(game.game_id, String(game.has_secret ? store.gameSecret : ''))">
             JOIN
           </BButton>
         </b-accordion-item>
@@ -39,12 +42,12 @@
     <SetGame v-if="!store.firstLaunch"/>
 
     <div class="bottom">
-      <div>
+      <div v-if="store.version">
         <span class="badge bg-dark">version</span>
         <span class="badge bg-info">{{ store.version }}</span>
       </div>
 
-      <div>
+      <div v-if="store.maxGames != null">
         <span class="badge bg-dark">games</span>
         <span :class="store.games.length < store.maxGames ? 'badge bg-success' : 'badge bg-danger'">{{ store.games.length }} / {{ store.maxGames }}</span>
       </div>
@@ -56,7 +59,7 @@
 
 <script setup>
 import { onMounted } from "vue";
-import { useGameStore } from "~/stores/game.js";
+import { GAME_ID_MIN_CHARS, useGameStore } from "~/stores/game.js";
 
 // ##################
 // #####  VARS  #####

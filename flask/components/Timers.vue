@@ -25,7 +25,12 @@ import { GameStates, PlayerStates } from "~/assets/states.js";
 // #####  VARS  #####
 // ##################
 
+/** How long a penalty notice stays before fading, in milliseconds. */
+const PENALTY_NOTICE_MS = 5000;
+
 const store = useGameStore();
+// Auto-imported by @bootstrap-vue-next/nuxt; its toasts render in the layout's BOrchestrator.
+const toast = useToast();
 
 // Timer shenanigans -- purely presentational, so these stay local rather than moving to the
 // store: nothing outside this component's own template needs to read them.
@@ -79,26 +84,38 @@ onUnmounted(() => {
 watch(
   () => store.playerState, async (newValue, oldValue) => {
     if (newValue == PlayerStates.SUBMITTING.name) {
-      proceedWithSelectedPlayer()
+      startSubmitClock();
     }
-    else if (newValue != PlayerStates.SUBMITTING.name && oldValue == PlayerStates.SUBMITTING.name) {
-      clearTimeout(submitSetTimeout.value);
+    else if (oldValue == PlayerStates.SUBMITTING.name) {
+      stopSubmitClock();
     }
   }
 );
 
+// The store clears the submitting player as soon as the set is sent (or the deadline passed):
+// the turn is over then, not once the submit and refresh round trips are.
 watch(
-  () => store.penalisedPlayer, async (newValue, oldValue) => {
-    if (newValue != '') {
-      const playerName = newValue;
-      store.penalisedPlayer = ''; // one-shot signal: clear immediately so a future penalty re-triggers
-
-      const resp = await store.requestPenalty(playerName);
-      if (resp.status) {
-        playersTimerPenaltyProgress.value[resp.playerIndex] = store.config.PENALTY_TIMEOUT_SECONDS;
-        updatePlayerPenaltyProgressBar(resp.playerIndex);
-      }
+  () => store.selectedPlayer, (newValue) => {
+    if (newValue == '') {
+      stopSubmitClock();
     }
+  }
+);
+
+// Display only: the backend has already applied the penalty.
+watch(
+  () => store.penalisedPlayer, (playerName) => {
+    if (playerName == '') {
+      return;
+    }
+    store.penalisedPlayer = ''; // one-shot signal: clear immediately so a future penalty re-triggers
+
+    const playerIndex = store.playersStats.findIndex((player) => player.name == playerName);
+    if (playerIndex != -1) {
+      playersTimerPenaltyProgress.value[playerIndex] = store.config.PENALTY_TIMEOUT_SECONDS;
+      updatePlayerPenaltyProgressBar(playerIndex);
+    }
+    showPenaltyNotice(playerName);
   }
 );
 
@@ -121,7 +138,7 @@ const updateSubmitProgressBar = () => {
      return;
     }
 
-    submitTimeoutProgress.value  = submitTimeoutProgress.value - (timer/1000);
+    submitTimeoutProgress.value = Math.max(0, submitTimeoutProgress.value - (timer/1000));
   }, timer);
 };
 
@@ -149,19 +166,36 @@ const updatePlayerPenaltyProgressBar = (playerIndex) => {
   }, timer);
 };
 
-const proceedWithSelectedPlayer = () => {
-  prepareForPlayerPenalty();
+const startSubmitClock = () => {
+  armSubmitDeadline();
   updateSubmitProgressBar();
 };
 
-const prepareForPlayerPenalty = () => {
+const stopSubmitClock = () => {
+  clearTimeout(submitSetTimeout.value);
+  clearInterval(submitIntervalId.value);
+  submitIntervalId.value = null;
+  submitTimeoutProgress.value = store.config.SUBMIT_TIMEOUT_SECONDS;
+};
+
+const armSubmitDeadline = () => {
   clearTimeout(submitSetTimeout.value);
 
   submitSetTimeout.value = setTimeout(() => {
-    store.penalisedPlayer = store.selectedPlayer;
-    clearTimeout(submitSetTimeout.value);
+    store.penaliseLateSubmit();
   }, (store.config.SUBMIT_TIMEOUT_SECONDS * 1000));
-}
+};
+
+const showPenaltyNotice = (playerName) => {
+  const notice = toast.create({
+    title: 'Penalty',
+    body: `${store.config.PENALTY_TIMEOUT_SECONDS}s penalty applied to ${playerName}`,
+    variant: 'warning',
+    modelValue: PENALTY_NOTICE_MS,
+  });
+  // The orchestrator keeps every toast it was given: drop this one once it has faded.
+  notice.show().then(() => notice.destroy());
+};
 </script>
 
 <style scoped>

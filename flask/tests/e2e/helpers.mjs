@@ -5,6 +5,7 @@
  * snapshot), so a slow round-trip only makes a step slower, never wrong.
  */
 import { expect } from '@playwright/test';
+import { apiPath } from './backend.mjs';
 
 /**
  * Timeout for the app's first render: the Nuxt dev server compiles the page on demand on the
@@ -33,6 +34,16 @@ const GRID_CARD_SELECTOR = `[id^="${CARD_ID_PREFIX}"]`;
 const ADD_PLAYER_BUTTON = 'Add player';
 /** Start of the drawing pile counter's text (SetGrid.vue): "Drawing pile: <N> card(s)". */
 const DRAW_PILE_LABEL = 'Drawing pile:';
+/** Matches the grid cards a hint highlights (SetCard.vue's "border-warning" class). */
+const HINTED_CARD_SELECTOR = `${GRID_CARD_SELECTOR}.border-warning`;
+/** Name of the button calling a SET (TurnControl.vue); it turns into SUBMIT_SET_BUTTON. */
+export const SET_BUTTON = 'SET!';
+/** Name of the button sending the selected cards, shown while a player is submitting. */
+export const SUBMIT_SET_BUTTON = 'Submit SET';
+/** Matches the notice of a penalty, "<N>s penalty applied to <player>" (Timers.vue). */
+export const PENALTY_NOTICE = /penalty applied to/i;
+/** Matches the toasts bootstrap-vue-next's orchestrator renders, the penalty notice included. */
+export const TOAST_SELECTOR = '.toast';
 
 /**
  * Builds a game id no earlier test of the run (on the shared backend) has used.
@@ -62,17 +73,24 @@ export function playerListItem(page, name) {
 }
 
 /**
- * Opens the app and creates (or joins) a game, then waits for the game screen.
+ * Locates the "Create / Join" dialog, the app's first screen.
  *
  * @param {import('@playwright/test').Page} page - The app page.
+ * @returns {import('@playwright/test').Locator} The dialog.
+ */
+export function createJoinDialog(page) {
+  return page.getByRole('dialog', { name: 'Create / Join', exact: true });
+}
+
+/**
+ * Fills the "Create / Join" dialog's NEW form and submits it, then waits for the game screen.
+ *
+ * @param {import('@playwright/test').Page} page - The app page, showing the dialog.
  * @param {string} gameId - The game to create or join.
  * @param {string} password - The game's password; empty for a game anyone can join.
  */
-export async function createGame(page, gameId, password = '') {
-  await page.goto('/');
-  const dialog = page.getByRole('dialog', { name: 'Create / Join', exact: true });
-  await expect(dialog).toBeVisible({ timeout: APP_FIRST_RENDER_TIMEOUT_MS });
-
+export async function submitCreateJoin(page, gameId, password = '') {
+  const dialog = createJoinDialog(page);
   await dialog.getByPlaceholder(/^Game ID/).fill(gameId);
   if (password) {
     // Anchored: each listed password-protected game has its own (collapsed) "Password" input.
@@ -83,6 +101,28 @@ export async function createGame(page, gameId, password = '') {
 }
 
 /**
+ * Opens the app and waits for its first screen, the "Create / Join" dialog.
+ *
+ * @param {import('@playwright/test').Page} page - The app page.
+ */
+export async function openApp(page) {
+  await page.goto('/');
+  await expect(createJoinDialog(page)).toBeVisible({ timeout: APP_FIRST_RENDER_TIMEOUT_MS });
+}
+
+/**
+ * Opens the app and creates (or joins) a game, then waits for the game screen.
+ *
+ * @param {import('@playwright/test').Page} page - The app page.
+ * @param {string} gameId - The game to create or join.
+ * @param {string} password - The game's password; empty for a game anyone can join.
+ */
+export async function createGame(page, gameId, password = '') {
+  await openApp(page);
+  await submitCreateJoin(page, gameId, password);
+}
+
+/**
  * Adds a human player through the "ADD" dialog and waits for them in the players list.
  *
  * @param {import('@playwright/test').Page} page - The app page.
@@ -90,17 +130,77 @@ export async function createGame(page, gameId, password = '') {
  * @param {string} color - The player's color, as "#rrggbb".
  */
 export async function addPlayer(page, name, color) {
-  await page.getByRole('button', { name: ADD_PLAYER_BUTTON }).click();
-  const dialog = page.getByRole('dialog', { name: 'ADD', exact: true });
-  await expect(dialog).toBeVisible();
-
-  await dialog.getByPlaceholder(/^Player name/).fill(name);
+  const dialog = await typePlayerName(page, name);
   await dialog.locator('input[type="color"]').fill(color);
   // The click waits for OK to be enabled, i.e. for the name and color to pass validation.
-  await dialog.getByRole('button', { name: 'OK', exact: true }).click();
+  await okButton(dialog).click();
 
   await expect(dialog).toBeHidden();
   await expect(playerListItem(page, name)).toBeVisible();
+}
+
+/**
+ * Opens the "ADD" dialog and types a player name, without confirming.
+ *
+ * @param {import('@playwright/test').Page} page - The app page.
+ * @param {string} name - The name to type.
+ * @returns {Promise<import('@playwright/test').Locator>} The open dialog.
+ */
+export async function typePlayerName(page, name) {
+  await page.getByRole('button', { name: ADD_PLAYER_BUTTON }).click();
+  const dialog = page.getByRole('dialog', { name: 'ADD', exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog.getByPlaceholder(/^Player name/).fill(name);
+  return dialog;
+}
+
+/**
+ * Locates a dialog's OK button.
+ *
+ * @param {import('@playwright/test').Locator} dialog - The dialog.
+ * @returns {import('@playwright/test').Locator} Its OK button.
+ */
+export function okButton(dialog) {
+  return dialog.getByRole('button', { name: 'OK', exact: true });
+}
+
+/**
+ * Expands a player's entry in the players list, showing their stats.
+ *
+ * @param {import('@playwright/test').Page} page - The app page.
+ * @param {string} name - The player's name.
+ */
+export async function openPlayerDetails(page, name) {
+  const header = playerListItem(page, name);
+  await header.click();
+  await expect(header).toHaveAttribute('aria-expanded', 'true');
+}
+
+/**
+ * Starts a game that has players, and waits until it runs.
+ *
+ * @param {import('@playwright/test').Page} page - The app page.
+ */
+export async function startGame(page) {
+  await page.getByRole('button', { name: 'START', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'PAUSE', exact: true })).toBeVisible();
+}
+
+/**
+ * Counts the page's calls to an API endpoint, from now on.
+ *
+ * @param {import('@playwright/test').Page} page - The app page.
+ * @param {string} endpoint - The endpoint's name, e.g. "apply_penalty".
+ * @returns {{ count: number }} Live counter, updated on each call.
+ */
+export function countApiCalls(page, endpoint) {
+  const counter = { count: 0 };
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === apiPath(endpoint)) {
+      counter.count += 1;
+    }
+  });
+  return counter;
 }
 
 /**
@@ -124,6 +224,16 @@ function cardIds(cards) {
  */
 export function gridCardIds(page) {
   return cardIds(page.locator(GRID_CARD_SELECTOR));
+}
+
+/**
+ * Reads the ids of the cards a hint highlights.
+ *
+ * @param {import('@playwright/test').Page} page - The app page.
+ * @returns {Promise<string[]>} Their ids, in display order.
+ */
+export function hintedCardIds(page) {
+  return cardIds(page.locator(HINTED_CARD_SELECTOR));
 }
 
 /**
@@ -159,7 +269,7 @@ export function cardsInPlay(page) {
  *   it out in a game with a single human player, where that dialog never opens.
  */
 export async function callSet(page, pickPlayer) {
-  await page.getByRole('button', { name: 'SET!', exact: true }).click();
+  await page.getByRole('button', { name: SET_BUTTON, exact: true }).click();
   if (pickPlayer) {
     const dialog = page.getByRole('dialog', { name: 'Select player', exact: true });
     await expect(dialog).toBeVisible();
@@ -168,7 +278,7 @@ export async function callSet(page, pickPlayer) {
   }
   // The button turns into "Submit SET" once the player is SUBMITTING, which lifts the overlay
   // that blocks card clicks.
-  await expect(page.getByRole('button', { name: 'Submit SET', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: SUBMIT_SET_BUTTON, exact: true })).toBeVisible();
 }
 
 /**
@@ -198,9 +308,8 @@ export async function selectCards(page, ids) {
  */
 export async function submitHintedSet(page, pickPlayer) {
   await page.getByRole('button', { name: 'HINT', exact: true }).click();
-  const hintedCards = page.locator(`${GRID_CARD_SELECTOR}.border-warning`);
-  await expect(hintedCards).toHaveCount(SET_SIZE);
-  const hintedIds = await cardIds(hintedCards);
+  await expect(page.locator(HINTED_CARD_SELECTOR)).toHaveCount(SET_SIZE);
+  const hintedIds = await hintedCardIds(page);
 
   await callSet(page, pickPlayer);
   await selectCards(page, hintedIds);

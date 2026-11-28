@@ -30,15 +30,19 @@ const cardClass = ref('card border-secondary');
 const preventToggle = computed(() => (store.selectedCards.length == store.validAmountSelectedCards));
 
 // https://stackoverflow.com/questions/59125857/how-to-watch-props-change-with-vue-composition-api-vue-3
+// A counter, not the hinted cards: it changes on every hint, even one right after another.
+// It only drops (to 0) when the game reloads, which is no hint.
+watch(
+  () => store.hintsRequested, async (newValue, oldValue) => {
+    if (newValue > oldValue) {
+      await showHint();
+    }
+  }
+);
+
 watch(
   () => store.cardsEvent.event, async (newValue, oldValue) => {
-    if (newValue == 'hint') {
-      if (store.cardsEvent.cards.includes(props.card)) {
-        cardIsSelected.value = false;
-        await toggleCard("card border-warning");
-      }
-    }
-    else if (newValue == 'untoggle-request') {
+    if (newValue == 'untoggle-request') {
       cardIsSelected.value = true;
       await toggleCard();
     }
@@ -48,6 +52,16 @@ watch(
 // ###################
 // #####  FUNCS  #####
 // ###################
+
+// The store has already dropped the whole selection, the previous hint included.
+const showHint = async () => {
+  cardIsSelected.value = false;
+  cardClass.value = 'card border-secondary';
+
+  if (store.cardsEvent.cards.includes(props.card)) {
+    await toggleCard('card border-warning');
+  }
+};
 
 const toggleCard = async (toggleType) => {
   if (cardIsSelected.value) {

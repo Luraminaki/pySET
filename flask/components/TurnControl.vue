@@ -47,7 +47,9 @@ const disableHint = computed(() => (store.gameState != GameStates.RUNNING.name |
 const canCallSet = computed(() => (store.playerState == PlayerStates.IDLE.name &&
                                    store.gameState == GameStates.RUNNING.name &&
                                    store.playersStats.length != 0));
+// selectedPlayer is cleared once the set is sent or the deadline passed: no second submit then.
 const canSendSet = computed(() => (store.playerState == PlayerStates.SUBMITTING.name &&
+                                   store.selectedPlayer != '' &&
                                    store.gameState == GameStates.RUNNING.name &&
                                    store.playersStats.length != 0 &&
                                    store.selectedCards.length == store.validAmountSelectedCards));
@@ -130,7 +132,8 @@ const getRandomHint = async () => {
 };
 
 const sendSelection = async (playerName) => {
-  await store.submitSet(playerName, store.selectedCards);
+  // A copy: the live selection empties as soon as the cards get deselected.
+  await store.submitSet(playerName, [...store.selectedCards]);
 
   setCalled.value = false;
 };

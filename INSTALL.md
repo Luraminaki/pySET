@@ -321,7 +321,8 @@ for an open game) and can always answer `PARAMS_ERROR`, `INVALID_GAME_ID` (empty
   game refuses (`MAX_PLAYER_REACHED`, `PLAYER_NAME_ALREADY_EXISTS`, `NO_PLAYER`,
   `PLAYER_DOES_NOT_EXIST`).
 - A wrong set is a `SUCCESS` with `is_valid: false`: the player gets the penalty, and `error` reads
-  `INVALID_SET_PENALTY_APPLIED_TO_<NAME>`. A submission the game refuses without playing it is an
+  `INVALID_SET_PENALTY_APPLIED_TO_<NAME>`; the client must not call `apply_penalty` on top of it
+  (the frontend only calls it when a player lets the submit time run out). A submission the game refuses without playing it is an
   `ERROR`, with no penalty.
 - `enablePause` defaults to `false` (start or resume); `hard` defaults to `true` (`false` keeps the
   players).
@@ -348,11 +349,14 @@ frontend is served by the server itself, from the same origin, and needs none.
 
 The frontend has a [Playwright](https://playwright.dev/) end-to-end test suite under
 `flask/tests/e2e/`, covering the full gameplay loop (create/join with and without a password,
-add/remove players, start, hint, submit a set, penalties, score history, soft/hard reset). It needs
+add/remove players, start, hint, submit a set, penalties and the submit deadline, score history,
+soft/hard reset, input limits, a game lost by the backend). It needs
 the Python backend set up (see [above](#install-and-start-guide-server---back)) since Playwright
 starts both the Nuxt dev server and the backend itself for the run - against `config.test.json` at
 the repo root (same shape as `config.json`, just with a much higher `MAX_SESSIONS` so a full test
-run never hits the session cap), so it never collides with a real game you already have open.
+run never hits the session cap, and an admin `secret` the tests use to wipe the sessions), so it
+never collides with a real game you already have open. Don't export `PYSET_ADMIN_SECRET` or
+`SECRET` in the shell you run the tests from: either would override that secret.
 
 One-time browser download, from the repo root:
 

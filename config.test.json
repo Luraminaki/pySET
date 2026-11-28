@@ -13,5 +13,5 @@
         "normal": [7000, 10000],
         "hard": [3000, 5000]
     },
-    "secret": ""
+    "secret": "e2e-admin-secret"
 }

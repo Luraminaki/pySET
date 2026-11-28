@@ -8,22 +8,33 @@ import {
   selectCards,
   gridCardIds,
   nonSetFrom,
+  startGame,
+  countApiCalls,
+  openPlayerDetails,
+  PENALTY_NOTICE,
+  SUBMIT_SET_BUTTON,
+  TOAST_SELECTOR,
 } from './helpers.mjs';
 
-test('submitting an invalid set applies a penalty', async ({ page }) => {
+test('a wrong set is penalised once, by the server, and the penalty is shown', async ({ page }) => {
   const gameId = uniqueGameId('penalty');
   await createGame(page, gameId);
   await addPlayer(page, 'Eve', '#123456');
+  await startGame(page);
+  const penaltyCalls = countApiCalls(page, 'apply_penalty');
 
-  await page.click('button:has-text("START")');
   // A single human player: SET! picks them without asking.
   await callSet(page);
   await selectCards(page, nonSetFrom(await gridCardIds(page)));
+  await page.getByRole('button', { name: SUBMIT_SET_BUTTON, exact: true }).click();
 
-  await page.click('button:has-text("Submit SET")');
-  // The dynamic notification text ("<N>s penalty applied to <player>") is specific enough that it
-  // can't collide with the static "Penalty time" label or the About modal's help text.
-  await expect(page.getByText(/penalty applied to/i)).toBeVisible();
+  await expect(page.locator(TOAST_SELECTOR, { hasText: PENALTY_NOTICE })).toBeVisible();
+  // submit_set penalised and counted the wrong set itself: a second penalty would count it twice.
+  await openPlayerDetails(page, 'Eve');
+  await expect(page.getByText('Failed submit: 1', { exact: true })).toBeVisible();
+  expect(penaltyCalls.count).toBe(0);
+  // The notice fades by itself (in less than the assertion timeout) and leaves no toast behind.
+  await expect(page.locator(TOAST_SELECTOR)).toHaveCount(0);
 });
 
 test('hard reset clears players', async ({ page }) => {

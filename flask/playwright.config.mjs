@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { TEST_CONFIG_FILE, apiUrl } from './tests/e2e/backend.mjs';
 
 const pythonBin = process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python';
 
@@ -35,9 +36,9 @@ export default defineConfig({
       // call is a no-op if flask/dist already exists (e.g. a real build). server_app.py also
       // checks that the build has its 404.html, so an empty one is written when it's missing
       // (never over a real build's).
-      command: `node -e "const fs=require('fs');fs.mkdirSync('flask/dist',{recursive:true});if(!fs.existsSync('flask/dist/404.html'))fs.writeFileSync('flask/dist/404.html','')" && "${pythonBin}" -m pyset.server_app -c config.test.json`,
+      command: `node -e "const fs=require('fs');fs.mkdirSync('flask/dist',{recursive:true});if(!fs.existsSync('flask/dist/404.html'))fs.writeFileSync('flask/dist/404.html','')" && "${pythonBin}" -m pyset.server_app -c ${TEST_CONFIG_FILE}`,
       cwd: '..',
-      url: 'http://localhost:10000/api/app/get_config/',
+      url: apiUrl('get_config'),
       reuseExistingServer: false,
       timeout: 15000,
     },
