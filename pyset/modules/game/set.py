@@ -23,6 +23,9 @@ MIN_FLAVORS = 2
 MAX_FLAVORS = 9
 #: Cards in a pair: in the classic game any two cards complete exactly one set.
 PAIR_SIZE = 2
+#: Fewest flavors per feature for which ``rows - 1`` cards have a single completing card (with
+#: 2 flavors, one card is completed both by itself and by its opposite on every feature).
+MIN_FLAVORS_TO_COMPLETE = 3
 
 
 class Grid:  # pylint: disable=too-many-instance-attributes  # one deck model
@@ -162,6 +165,61 @@ class Grid:  # pylint: disable=too-many-instance-attributes  # one deck model
 
     def _find_all_valid_set_from(self, card_list: list[int]) -> list[list[int]]:
         """Returns a list of all the valid set from a list of cards.
+
+        From 3 flavors on, the rule leaves exactly one card able to complete any ``rows - 1``
+        cards into a set: on each feature, the flavor they all share, or the one flavor they all
+        miss. So each group of ``rows - 1`` cards is completed and looked up, instead of testing
+        every group of ``rows`` cards: C(n, rows - 1) groups instead of C(n, rows). With 2
+        flavors a single card has no unique completion, so every group is tested.
+
+        Args:
+            card_list (list[int]): List of cards (possibly a playground).
+
+        Returns:
+            list[list[int]]: Either an empty list or a list of all the valid set found, in the
+                order :meth:`_find_all_valid_set_by_testing` gives.
+        """
+        if self._rows < MIN_FLAVORS_TO_COMPLETE:
+            return self._find_all_valid_set_by_testing(card_list)
+
+        position = {card: index for index, card in enumerate(card_list)}
+        cards_flavors = [tuple(map(int, str(card))) for card in card_list]
+        all_valid_sets: list[list[int]] = []
+        for group in combinations(range(len(card_list)), self._rows - 1):
+            completing = self._completing_card([cards_flavors[index] for index in group])
+            # Only a completing card after the group's last one, so each set is found once.
+            if completing is not None and position.get(completing, -1) > group[-1]:
+                all_valid_sets.append(sorted([*(card_list[index] for index in group), completing]))
+        return all_valid_sets
+
+    def _completing_card(self, group_flavors: list[tuple[int, ...]]) -> int | None:
+        """Names the only card that completes ``rows - 1`` cards into a set (3+ flavors).
+
+        Args:
+            group_flavors (list[tuple[int, ...]]): Each card's flavors, one digit per feature.
+
+        Returns:
+            int | None: The completing card, or None when a feature has neither one shared flavor
+                nor all-different flavors (no card can complete the group).
+        """
+        all_flavors_total = self._rows * (self._rows + 1) // 2  # flavors are the digits 1..rows
+        completing = 0
+        for flavors in zip(*group_flavors, strict=True):
+            distinct = len(set(flavors))
+            if distinct == 1:
+                flavor = flavors[0]
+            elif distinct == len(flavors):
+                flavor = all_flavors_total - sum(flavors)  # the one flavor none of them has
+            else:
+                return None
+            completing = completing * 10 + flavor
+        return completing
+
+    def _find_all_valid_set_by_testing(self, card_list: list[int]) -> list[list[int]]:
+        """Returns every valid set by testing each group of ``rows`` cards with the rule.
+
+        The reference search: :meth:`_find_all_valid_set_from` uses it with 2 flavors, and the
+        tests check the faster completion search against it.
 
         Args:
             card_list (list[int]): List of cards (possibly a playground).

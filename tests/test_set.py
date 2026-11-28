@@ -1,5 +1,6 @@
 """Tests for pyset.modules.game.set.Grid."""
 
+import enum
 import random
 from itertools import combinations
 from typing import TYPE_CHECKING
@@ -10,6 +11,7 @@ from pyset.modules.game.set import Grid
 from tests.game_support import (
     CLASSIC_FLAVORS,
     DECK_SIZE,
+    GRID_SEED,
     NO_SET_DEAL_SEED,
     SET_SIZE,
     SETS_IN_DECK,
@@ -26,6 +28,9 @@ if TYPE_CHECKING:
 #: Four cards where every feature shows flavor 1 three times and flavor 2 once. The flavor rule
 #: alone accepts them: on each feature the most frequent flavor shows 3 times, a set's size.
 THREE_PLUS_ONE_CARDS = (1112, 1121, 1211, 2111)
+#: Largest board the variant-deck test checks against the oracle: past it, testing every group
+#: of 4 cards (4 flavors) gets slow, and 21 is already more than any real game displays.
+MAX_BOARD_FOR_ORACLE = 21
 
 
 def _whole_deck_on_display() -> Grid:
@@ -86,6 +91,59 @@ def test_whole_deck_holds_exactly_the_sets_the_rules_define() -> None:
     assert len(found) == SETS_IN_DECK
     assert found == expected
     assert grid.get_size_all_time_unique_sets() == SETS_IN_DECK
+
+
+class _TwoFlavors(enum.Enum):
+    """A feature of a 2-flavor variant deck (Grid only reads how many flavors it has)."""
+
+    FIRST = enum.auto()
+    SECOND = enum.auto()
+
+
+class _FourFlavors(enum.Enum):
+    """A feature of a 4-flavor variant deck (Grid only reads how many flavors it has)."""
+
+    FIRST = enum.auto()
+    SECOND = enum.auto()
+    THIRD = enum.auto()
+    FOURTH = enum.auto()
+
+
+#: One feature enum per variant, by flavors per feature (3 is the classic deck, Grid's default).
+_VARIANT_FEATURE: dict[int, type[enum.Enum] | None] = {2: _TwoFlavors, 3: None, 4: _FourFlavors}
+
+
+def _variant_grid(flavors: int) -> Grid:
+    """Builds a seeded grid of ``flavors + 1`` features with ``flavors`` flavors each.
+
+    Args:
+        flavors: Flavors per feature (a key of :data:`_VARIANT_FEATURE`).
+
+    Returns:
+        Grid: The dealt grid.
+    """
+    feature = _VARIANT_FEATURE[flavors]
+    features = None if feature is None else [feature] * (flavors + 1)
+    return Grid(features=features, rand=random.Random(GRID_SEED))
+
+
+@pytest.mark.parametrize("flavors", [2, 3, 4])
+def test_set_search_finds_exactly_the_rules_sets_on_every_board_size(flavors: int) -> None:
+    """Board after board, the search returns the oracle's sets, in combinations order.
+
+    3+ flavors use the completion search, 2 flavors the reference search; the oracle tests
+    every group of cards with the rule itself.
+    """
+    grid = _variant_grid(flavors)
+    while True:
+        grid.update_unique_sets_on_grid()
+        displayed = grid.get_displayed_cards()
+        expected = [
+            sorted(group) for group in combinations(displayed, flavors) if is_set_by_rules(group)
+        ]
+        assert grid.get_unique_sets_on_grid() == expected, f"{len(displayed)} cards"
+        if len(displayed) >= MAX_BOARD_FOR_ORACLE or not grid.draw_cards_if_possible():
+            break
 
 
 def test_deck_is_every_combination_of_flavors_once() -> None:
