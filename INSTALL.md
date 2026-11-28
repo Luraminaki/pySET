@@ -364,9 +364,8 @@ never truncated.
 - The request body is at most **4 KiB**; a bigger one gets HTTP 413 with `PARAMS_ERROR`.
 
 **Other paths.** Any other path under `/api/` gets HTTP 404 with `NOT_FOUND` in the same JSON
-shape; any unknown page gets the frontend's 404 page with an HTTP 404. Cross-origin calls are only
-allowed from `localhost`, `127.0.0.1`, `0.0.0.0` and `[::1]` origins (any port). The frontend itself
-needs none: the built site is served from the server's own origin, and the Nuxt dev server proxies
+shape; any unknown page gets the frontend's 404 page with an HTTP 404. The API sends no CORS
+headers, so no other origin can read it from a browser. The frontend needs none: the built site is served from the server's own origin, and the Nuxt dev server proxies
 `/api` to the backend (see [Frontend development](#frontend-development)).
 
 ## TESTING (WebUI - Front)

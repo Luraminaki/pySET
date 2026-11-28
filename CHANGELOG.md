@@ -63,8 +63,8 @@ from package metadata at runtime.
   passwords and player names are stripped and bounded by the config limits,
   over-long values are rejected instead of truncated, blank names are
   rejected, and a submitted set must be exactly 3 integers.
-- API hardening: request bodies are limited to 4 KiB, cross-origin calls are
-  limited to local origins (see below), unknown `/api/` paths
+- API hardening: request bodies are limited to 4 KiB, the API sends no CORS
+  headers any more (the frontend is same-origin; `flask-cors` is dropped), unknown `/api/` paths
   return a JSON 404 (`NOT_FOUND`) and unknown pages an HTTP 404, and secrets
   are no longer logged.
 - `submit_set` refusals (game not running, unknown player, player under
@@ -84,8 +84,6 @@ from package metadata at runtime.
 - The server resolves a relative frontend path against the working directory
   (it used to start, then answer 500 on every page), and refuses to start
   when the build lacks its `404.html`.
-- Cross-origin calls are also allowed from `0.0.0.0` and `[::1]` origins, which
-  the frontend treats as local too.
 - The Docker image builds the frontend with Node 24 (`node:24-alpine`), the
   major the live instance uses, instead of `node:lts-alpine`. Render is not
   affected.

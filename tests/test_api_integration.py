@@ -29,16 +29,11 @@ if TYPE_CHECKING:
     from flask.testing import FlaskClient
 
 #: Origins of the Nuxt dev server, which calls the backend from another port: every host
-#: ``flask/assets/helpers.js`` treats as local, and IPv6's loopback.
-DEV_ORIGINS = (
+#: Other origins, local dev servers included: none may read the API from a browser.
+FOREIGN_ORIGINS = (
     "http://localhost:3000",
     "http://127.0.0.1:5173",
-    "http://localhost",
-    "http://0.0.0.0:3000",
     "http://[::1]:3000",
-)
-#: Origins that must not be allowed to call the API from a browser.
-FOREIGN_ORIGINS = (
     "https://evil.example",
     "http://localhost.evil.example",
     "http://0.0.0.0.evil.example",
@@ -159,17 +154,9 @@ def test_a_body_over_the_size_limit_is_refused(client: "FlaskClient") -> None:
     assert resp.get_json()["error"] == ApiError.PARAMS_ERROR
 
 
-@pytest.mark.parametrize("origin", DEV_ORIGINS)
-def test_cors_allows_the_local_dev_server(client: "FlaskClient", origin: str) -> None:
-    """The Nuxt dev server on a local host name, any port, may call the API."""
-    resp = client.get(api_url(ViewModelApp.get_config), headers={"Origin": origin})
-
-    assert resp.headers.get("Access-Control-Allow-Origin") == origin
-
-
 @pytest.mark.parametrize("origin", FOREIGN_ORIGINS)
-def test_cors_refuses_other_origins(client: "FlaskClient", origin: str) -> None:
-    """Any other site gets no CORS header, so browsers won't let it read the answers."""
+def test_no_origin_gets_a_cors_header(client: "FlaskClient", origin: str) -> None:
+    """No other origin gets a CORS header, so browsers won't let it read the answers."""
     resp = client.get(api_url(ViewModelApp.get_config), headers={"Origin": origin})
 
     assert "Access-Control-Allow-Origin" not in resp.headers

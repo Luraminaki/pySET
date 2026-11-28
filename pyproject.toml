@@ -14,7 +14,6 @@ authors = [
 dependencies = [
     "Flask",
     "Flask-Classful",
-    "flask-cors",
     "Werkzeug",
     "gunicorn",
     "pydantic>=2,<3",

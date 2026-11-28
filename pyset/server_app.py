@@ -7,11 +7,9 @@
 
 import argparse
 import logging
-import re
 from pathlib import Path
 
 from flask import Flask
-from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
 
 from pyset.modules.misc.logging_utils import configure_launcher_logging
@@ -29,10 +27,6 @@ logger = logging.getLogger()
 #: Largest request body accepted, in bytes. The biggest real request (add_player with ids,
 #: secret and name at their limits) is a few hundred bytes.
 MAX_CONTENT_LENGTH = 4 * 1024
-#: Origins allowed to call the API from another origin: the Nuxt dev server (any port) calling
-#: the backend on :10000, under every name ``flask/assets/helpers.js`` treats as local, plus
-#: IPv6's loopback. Production serves the frontend itself, same-origin, and needs none.
-CORS_ORIGINS = re.compile(r"^https?://(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?$")
 
 
 def create_app(
@@ -95,7 +89,8 @@ def create_app(
     app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_LENGTH
     app.register_error_handler(HTTPException, handle_http_error)
 
-    _ = CORS(app, origins=[CORS_ORIGINS])
+    # No CORS: the frontend is always same-origin (built site served here; in development
+    # Nuxt's devProxy forwards /api), so no other site may read the API from a browser.
 
     TemplateView.register(app)
     register_api(app, ViewModelApp(conf))
