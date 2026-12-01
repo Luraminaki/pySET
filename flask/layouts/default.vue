@@ -26,7 +26,9 @@
     <!-- Renders the toasts useToast() creates; mounted with the app, before any can be created. -->
     <BOrchestrator />
 
-    <div class="mt-2 d-flex justify-content-center">
+    <!-- A container gives the page a definite width for the game's columns to share; the bottom
+         padding keeps the fixed status badges below from covering the end of the page. -->
+    <div class="container mt-2 pb-4">
       <slot />
     </div>
 

@@ -1,7 +1,7 @@
 <template>
-  <BNavForm class="d-flex">
+  <BNavForm form-class="gap-1">
     <BButton
-      variant="outline-light"
+      :variant="navButtonVariant"
       type="button"
       @click="app.toggleTheme()"
     >
@@ -9,7 +9,7 @@
       {{ app.theme === 'dark' ? 'LIGHT' : 'DARK' }}
     </BButton>
     <BButton
-      variant="outline-light"
+      :variant="navButtonVariant"
       type="button"
       @click="showAbout = true"
     >
@@ -18,7 +18,7 @@
     </BButton>
     <BButton
       :disabled="disableReset"
-      variant="outline-light"
+      :variant="navButtonVariant"
       type="button"
       @click="showReset = true"
     >
@@ -70,6 +70,10 @@ const game = useGameStore();
 
 const showReset = ref(false);
 const showAbout = ref(false);
+
+// Outlined in the navbar's text color: light on the dark navbar, dark on the light one (each
+// theme's navbar uses its own variant, see layouts/default.vue).
+const navButtonVariant = computed(() => (app.theme === 'dark' ? 'outline-light' : 'outline-dark'));
 
 const disableReset = computed(() => (!app.inGame ||
                                      game.gameState === GameStates.NEW.name ||

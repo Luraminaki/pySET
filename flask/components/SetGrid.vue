@@ -21,9 +21,11 @@
       variant="transparent"
       opacity="0"
     >
+      <!-- Narrow column gutters: on a phone, the room goes to the cards. -->
       <BRow
         v-for="(row, index) in game.grid"
         :key="index"
+        class="gx-2"
       >
         <BCol
           v-for="card in row"

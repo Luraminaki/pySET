@@ -59,6 +59,11 @@ from package metadata at runtime.
   - The leftover hard-coded `0.1.0` backend version is gone: the version
     only comes from `pyproject.toml`.
 - Frontend:
+  - Playable on a phone: the board's cards were squeezed to a few pixels
+    wide (6 px at 375 px); they are now about 106 px there, the players panel
+    sits under the board below 992 px, and the game is centred on desktop.
+  - The navbar's theme, HELP and RESET buttons are readable in the light
+    theme (they were white on a near-white navbar), and no longer touch.
   - The penalty notice is a toast that fades by itself instead of a dialog
     to dismiss (without a countdown bar of its own: the penalty bar shows the
     penalty).

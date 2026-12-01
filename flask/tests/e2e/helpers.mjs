@@ -274,7 +274,17 @@ function cardIds(cards) {
  * @returns {Promise<string[]>} The grid's card ids, in display order.
  */
 export function gridCardIds(page) {
-  return cardIds(page.locator(GRID_CARD_SELECTOR));
+  return cardIds(gridCards(page));
+}
+
+/**
+ * Locates every card on the live grid.
+ *
+ * @param {import('@playwright/test').Page} page - The app page.
+ * @returns {import('@playwright/test').Locator} The grid's card buttons, in display order.
+ */
+export function gridCards(page) {
+  return page.locator(GRID_CARD_SELECTOR);
 }
 
 /**
