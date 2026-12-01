@@ -128,7 +128,7 @@ Before committing frontend changes, from `flask/`:
 
 ```sh
 npm run lint        # ESLint, Nuxt's recommended rules (npm run lint:fix fixes what it can)
-npm run test:unit   # node --test unit tests of the plain modules (tests/unit/)
+npm run test:unit   # node --test unit tests of the plain modules and the card drawing (tests/unit/)
 ```
 
 The GitHub workflow `.github/workflows/frontend-ci.yml` runs `npm ci`, the lint, the unit tests,

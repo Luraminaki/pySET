@@ -135,5 +135,5 @@ test("a late answer about a lost game doesn't send the player out of the next on
 
   await dropped;
   await expect(createJoinDialog(page)).toBeHidden();
-  await expect(page.getByRole('button', { name: ADD_PLAYER_BUTTON })).toBeVisible();
+  await expect(page.getByRole('button', { name: ADD_PLAYER_BUTTON, exact: true })).toBeVisible();
 });

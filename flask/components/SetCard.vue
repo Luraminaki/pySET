@@ -3,15 +3,12 @@
     :id="`card-${card}`"
     type="button"
     :class="['card', 'p-0', borderClass]"
+    :aria-label="hinted ? `${cardName(card)}, hinted` : cardName(card)"
     :aria-pressed="selected"
     :disabled="!game.canPickCards"
     @click="game.toggleCard(card)"
   >
-    <img
-      class="card-img"
-      :src="`/cards/${card}.png`"
-      :alt="hinted ? `${cardName(card)}, hinted` : cardName(card)"
-    >
+    <CardFace :card="card" />
   </button>
 </template>
 

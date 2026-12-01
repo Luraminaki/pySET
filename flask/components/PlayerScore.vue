@@ -34,10 +34,7 @@
             :aria-label="`Delete player ${player.name}`"
             @click="askRemove(player.name)"
           >
-            <i
-              class="mdi mdi-trash-can"
-              aria-hidden="true"
-            />
+            <MdiIcon :path="mdiTrashCan" />
             DELETE PLAYER
           </BButton>
         </li>
@@ -56,6 +53,7 @@
 
 <script setup>
 import { computed, ref } from 'vue';
+import { mdiTrashCan } from '@mdi/js';
 import { useGameStore } from '~/stores/game.js';
 import { GameStates, PlayerStates } from '~/assets/states.js';
 

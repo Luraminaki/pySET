@@ -82,6 +82,6 @@ test('hard reset clears players', async ({ page }) => {
 
   await resetGame(page, 'HARD');
 
-  await expect(page.getByRole('button', { name: ADD_PLAYER_BUTTON })).toBeVisible();
+  await expect(page.getByRole('button', { name: ADD_PLAYER_BUTTON, exact: true })).toBeVisible();
   await expect(playerListItem(page, ALICE.name)).toHaveCount(0);
 });

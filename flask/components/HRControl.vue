@@ -5,10 +5,7 @@
       type="button"
       @click="app.toggleTheme()"
     >
-      <i
-        :class="app.theme === 'dark' ? 'mdi mdi-weather-sunny' : 'mdi mdi-weather-night'"
-        aria-hidden="true"
-      />
+      <MdiIcon :path="app.theme === 'dark' ? mdiWeatherSunny : mdiWeatherNight" />
       {{ app.theme === 'dark' ? 'LIGHT' : 'DARK' }}
     </BButton>
     <BButton
@@ -16,10 +13,7 @@
       type="button"
       @click="showAbout = true"
     >
-      <i
-        class="mdi mdi-help-circle"
-        aria-hidden="true"
-      />
+      <MdiIcon :path="mdiHelpCircle" />
       HELP
     </BButton>
     <BButton
@@ -28,10 +22,7 @@
       type="button"
       @click="showReset = true"
     >
-      <i
-        class="mdi mdi-reload"
-        aria-hidden="true"
-      />
+      <MdiIcon :path="mdiReload" />
       RESET
     </BButton>
   </BNavForm>
@@ -44,20 +35,14 @@
   >
     <div class="d-flex justify-content-around">
       <BButton @click="reset(false)">
-        <i
-          class="mdi mdi-restart"
-          aria-hidden="true"
-        />
+        <MdiIcon :path="mdiRestart" />
         SOFT
       </BButton>
       <BButton
         variant="warning"
         @click="reset(true)"
       >
-        <i
-          class="mdi mdi-restart-alert"
-          aria-hidden="true"
-        />
+        <MdiIcon :path="mdiRestartAlert" />
         HARD
       </BButton>
     </div>
@@ -75,6 +60,7 @@
 
 <script setup>
 import { computed, ref } from 'vue';
+import { mdiHelpCircle, mdiReload, mdiRestart, mdiRestartAlert, mdiWeatherNight, mdiWeatherSunny } from '@mdi/js';
 import { useAppStore } from '~/stores/app.js';
 import { useGameStore } from '~/stores/game.js';
 import { GameStates, PlayerStates } from '~/assets/states.js';

@@ -3,10 +3,10 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cardName } from '../../assets/cards.js';
+import { cardFeatures, cardName } from '../../assets/cards.js';
 
 test('a card with several symbols is named in the plural', () => {
-  // public/cards/1233.png shows three solid red diamonds.
+  // Shape 1 (diamond), color 2 (red), shading 3 (solid), amount 3.
   assert.equal(cardName(1233), 'three solid red diamonds');
 });
 
@@ -33,4 +33,8 @@ test('every card of the deck has its own well-formed name', () => {
 
 test('a card id given as a string reads the same as a number', () => {
   assert.equal(cardName('1233'), cardName(1233));
+});
+
+test('a card id reads as its features, the count as a number', () => {
+  assert.deepEqual(cardFeatures(2312), { shape: 'squiggle', color: 'green', shading: 'open', count: 2 });
 });

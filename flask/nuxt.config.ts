@@ -57,10 +57,7 @@ export default defineNuxtConfig({
   },
 
   modules: ['@bootstrap-vue-next/nuxt', '@pinia/nuxt', '@nuxt/eslint'],
-  css: [
-    'bootstrap/dist/css/bootstrap.min.css',
-    '@mdi/font/css/materialdesignicons.css'
-  ],
+  css: ['bootstrap/dist/css/bootstrap.min.css'],
 
   components: true
 })

@@ -35,3 +35,12 @@ test('every built page is one whole document, with nothing after its end', () =>
     assert.equal(html.indexOf(HTML_END), html.length - HTML_END.length, `${page} holds more than one document end`);
   }
 });
+
+/** Font file extensions: the app draws its icons as inline SVG (components/MdiIcon.vue). */
+const FONT_EXTENSIONS = ['.woff2', '.woff', '.ttf', '.eot'];
+
+test('the build ships no font file', () => {
+  const assets = readdirSync(new URL('_nuxt/', DIST_DIR));
+  const fonts = assets.filter((name) => FONT_EXTENSIONS.some((extension) => name.endsWith(extension)));
+  assert.deepEqual(fonts, []);
+});

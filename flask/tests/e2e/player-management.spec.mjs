@@ -20,7 +20,7 @@ test('joins a password-protected game', async ({ page }) => {
   const gameId = uniqueGameId('pwtest');
   await createGame(page, gameId, GAME_PASSWORD);
 
-  await expect(page.getByRole('button', { name: ADD_PLAYER_BUTTON })).toBeVisible();
+  await expect(page.getByRole('button', { name: ADD_PLAYER_BUTTON, exact: true })).toBeVisible();
 });
 
 test('adds and removes a player', async ({ page }) => {

@@ -21,11 +21,14 @@
       >
         <BCard
           :id="`history-card-${card}`"
-          img-placement="overlay"
           border-variant="secondary"
-          :img-src="`/cards/${card}.png`"
-          :img-alt="cardName(card)"
-        />
+          no-body
+        >
+          <CardFace
+            :card="card"
+            :label="cardName(card)"
+          />
+        </BCard>
       </BCol>
     </BRow>
   </BOffcanvas>

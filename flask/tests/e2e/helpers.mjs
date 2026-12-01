@@ -27,10 +27,7 @@ const FLAVOR_DIGITS_SUM = 6;
 const CARD_ID_PREFIX = 'card-';
 /** Matches every card on the live grid, and only those. */
 const GRID_CARD_SELECTOR = `[id^="${CARD_ID_PREFIX}"]`;
-/**
- * Name of the button opening the "ADD" dialog. Not matched exactly: its icon font's glyph is
- * part of the button's accessible name.
- */
+/** Name of the button opening the "ADD" dialog (its icon is aria-hidden, so not part of it). */
 export const ADD_PLAYER_BUTTON = 'Add player';
 /** Start of the drawing pile counter's text (SetGrid.vue): "Drawing pile: <N> card(s)". */
 const DRAW_PILE_LABEL = 'Drawing pile:';
@@ -50,6 +47,8 @@ export const PLAYER_COLOR_LABEL = 'Player color';
 export const PENALTY_NOTICE = /penalty applied to/i;
 /** Matches the toasts bootstrap-vue-next's orchestrator renders, the penalty notice included. */
 export const TOAST_SELECTOR = '.toast';
+/** A card's accessible name: its symbol count, shading, color and shape, e.g. "two open red ovals". */
+export const CARD_NAME = /^(one|two|three) (open|striped|solid) (purple|red|green) (diamond|squiggle|oval)s?$/;
 /** End of a hinted card's accessible name (SetCard.vue), e.g. "three solid red diamonds, hinted". */
 export const HINTED_NAME_SUFFIX = ', hinted';
 
@@ -115,7 +114,7 @@ export async function submitCreateJoin(page, gameId, password = '') {
     await dialog.getByLabel(GAME_PASSWORD_LABEL, { exact: true }).fill(password);
   }
   await dialog.getByRole('button', { name: 'CREATE / JOIN', exact: true }).click();
-  await expect(page.getByRole('button', { name: ADD_PLAYER_BUTTON })).toBeVisible();
+  await expect(page.getByRole('button', { name: ADD_PLAYER_BUTTON, exact: true })).toBeVisible();
 }
 
 /**
@@ -164,7 +163,7 @@ export async function addPlayer(page, { name, color }) {
  * @returns {Promise<import('@playwright/test').Locator>} The open dialog.
  */
 export async function typePlayerName(page, name) {
-  await page.getByRole('button', { name: ADD_PLAYER_BUTTON }).click();
+  await page.getByRole('button', { name: ADD_PLAYER_BUTTON, exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'ADD', exact: true });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('Player name', { exact: true }).fill(name);

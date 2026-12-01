@@ -95,6 +95,17 @@ from package metadata at runtime.
   - The frontend calls its API on its own origin only: `npm run dev` now
     proxies `/api` to the backend on `:10000`, instead of the page guessing
     the backend's address from its host name.
+  - Cards are drawn as SVG from their id (`components/CardFace.js`) instead
+    of 81 PNG pictures: crisp at any size, and a full game no longer loads
+    81 images (about 340 KB). Their look follows the old pictures closely;
+    the card buttons keep their names, and the history's cards are now
+    images named by their features too.
+  - Lighter first visit: the 8 icons are inline SVG (`@mdi/js`) instead of
+    the whole Material Design Icons font and stylesheet, so a first visit
+    transfers about 730 KB instead of 1.45 MB (uncompressed, as the server
+    sends it), in 14 requests instead of 15. `npm run test:dist` checks the
+    build ships no font. `Set-game-cards.png` (help dialog) is losslessly
+    recompressed (43 KB to 40 KB).
 - Frontend dependencies and tooling:
   - Node.js 24 (24.15 or later) or 26 is required (was 22 or 24); tested on
     24.18 and 26.13.
@@ -108,6 +119,8 @@ from package metadata at runtime.
   - ESLint (`npm run lint`, Nuxt's recommended rules), `node --test` unit
     tests (`npm run test:unit`) and a GitHub workflow (`frontend-ci.yml`)
     that lints, tests and builds the frontend on Node 24 and 26.
+  - `@mdi/js` (icon paths, only the 8 used ones end up in the build)
+    replaces `@mdi/font`.
   - `npm run preview` is gone: it can't reach the API (the dev proxy only
     runs in `npm run dev`); Flask or gunicorn serving `flask/dist` is the
     real preview.

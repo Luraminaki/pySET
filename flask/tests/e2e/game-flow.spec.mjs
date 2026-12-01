@@ -10,6 +10,7 @@ import {
   startGame,
   ALICE,
   BOB,
+  CARD_NAME,
   FULL_DECK_SIZE,
   SET_SIZE,
   SUBMIT_SET_BUTTON,
@@ -40,6 +41,8 @@ test('create game, add players, start, submit a valid hinted set, view history, 
   await page.getByRole('button', { name: 'SHOW HISTORY', exact: true }).click();
   const history = page.getByRole('dialog').filter({ hasText: /SET n° 1/ });
   await expect(history).toBeVisible();
+  // The scored set's cards, each drawn as an image named by its features.
+  await expect(history.getByRole('img', { name: CARD_NAME })).toHaveCount(SET_SIZE);
   await history.getByRole('button', { name: 'Close' }).click();
   await expect(history).toBeHidden();
 

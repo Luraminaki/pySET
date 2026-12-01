@@ -5,10 +5,7 @@
       :disabled="disableAdd"
       @click="showAddPlayer = true"
     >
-      <i
-        class="mdi mdi-plus-circle-outline"
-        aria-hidden="true"
-      />
+      <MdiIcon :path="mdiPlusCircleOutline" />
       Add player
     </BButton>
   </div>
@@ -51,6 +48,7 @@
 
 <script setup>
 import { computed, ref, useTemplateRef } from 'vue';
+import { mdiPlusCircleOutline } from '@mdi/js';
 import { useAppStore } from '~/stores/app.js';
 import { useGameStore } from '~/stores/game.js';
 import { GameStates, PlayerStates } from '~/assets/states.js';

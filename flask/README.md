@@ -17,7 +17,7 @@ Run from this directory (`flask/`):
 | `npm run generate`         | Builds the static site into `flask/dist`, which the server serves        |
 | `npm run dev`              | Nuxt dev server on `http://localhost:3000`, proxying `/api` to the backend on `:10000` |
 | `npm run lint`             | ESLint with Nuxt's recommended rules (`npm run lint:fix` fixes what it can) |
-| `npm run test:unit`        | `node --test` unit tests of the plain modules (`tests/unit/`)           |
+| `npm run test:unit`        | `node --test` unit tests of the plain modules and the card drawing (`tests/unit/`) |
 | `npm run test:dist`        | Checks the pages `npm run generate` wrote to `flask/dist` (`tests/build/`) |
 | `npm run test:e2e`         | Playwright end-to-end tests (starts the dev server and the backend)     |
 | `npm run test:e2e:ui`      | Same, in Playwright's interactive UI mode                               |
