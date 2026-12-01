@@ -369,6 +369,13 @@ shape; any unknown page gets the frontend's 404 page with an HTTP 404. The API s
 headers, so no other origin can read it from a browser. The frontend needs none: the built site is
 served from the server's own origin, and the Nuxt dev server proxies `/api` to the backend (see [Frontend development](#frontend-development)).
 
+**Caching.** Every API answer is sent with `Cache-Control: no-store` (live game state). The
+frontend's content-hashed build assets under `/_nuxt/` get `public, max-age=31536000, immutable`,
+so returning players load them from their cache without asking; everything else (the pages, the
+404 answers, `favicon.ico`, the images, Nuxt's `/_nuxt/builds/` manifests) gets `no-cache`,
+because a deploy changes those under the same name. The server doesn't compress its answers:
+that is the reverse proxy's job (see [DEPLOYMENT](#deployment-render)).
+
 ## TESTING (WebUI - Front)
 
 The frontend has a [Playwright](https://playwright.dev/) end-to-end test suite under
@@ -426,7 +433,9 @@ or 26 at build time (Node isn't needed at runtime: the frontend is built to `fla
 served by the backend), the same build and start commands, and incoming traffic on port 10000:
 `render_app.py` binds `0.0.0.0:10000` (Render's default port), so change `bind` there if the
 host imposes another. Keep one worker (games live in that process's memory); the host's own
-environment variables play the role of `.env`.
+environment variables play the role of `.env`. Render's Cloudflare edge compresses every answer
+(brotli); on a host without a compressing proxy in front, turn compression on at the reverse
+proxy (nginx, Caddy...): the backend sends everything uncompressed.
 
 ## DOCKER
 

@@ -19,6 +19,7 @@ from pyset.modules.web.app_factory import (
     TemplateView,
     handle_http_error,
     register_api,
+    set_cache_headers,
 )
 from pyset.view_model_app import ViewModelApp
 
@@ -88,6 +89,7 @@ def create_app(
     )
     app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_LENGTH
     app.register_error_handler(HTTPException, handle_http_error)
+    _ = app.after_request(set_cache_headers)
 
     # No CORS: the frontend is always same-origin (built site served here; in development
     # Nuxt's devProxy forwards /api), so no other site may read the API from a browser.

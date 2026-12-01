@@ -50,6 +50,12 @@ from package metadata at runtime.
     to start when the build lacks its `404.html`.
   - Faster search for the sets on the board (run whenever the board
     changes): about 5x faster on 12 cards, 30x on the full deck.
+  - Caching: the build's hashed files (`/_nuxt/`) are cached by browsers for a
+    year (`immutable`), so a returning player no longer re-checks each one;
+    pages, other files and Nuxt's build manifest keep revalidating (`no-cache`,
+    a deploy changes them under the same name), and API answers are never
+    stored (`no-store`). Compression stays with the proxy (Render's edge
+    already serves brotli).
   - The leftover hard-coded `0.1.0` backend version is gone: the version
     only comes from `pyproject.toml`.
 - Frontend:

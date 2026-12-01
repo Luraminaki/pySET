@@ -40,6 +40,19 @@ API_ROUTE_PREFIX = "/api/app"
 API_PATH_PREFIX = "/api/"
 #: Page of the built frontend served for unknown non-API paths.
 NOT_FOUND_TEMPLATE = "404.html"
+#: Where Nuxt writes its build assets, named by content hash: a deploy gives a changed file a
+#: new name, so a cached copy can never go stale.
+HASHED_ASSETS_PATH_PREFIX = "/_nuxt/"
+#: Nuxt's build manifests, under the assets directory but not hashed (``latest.json`` is
+#: rewritten in place by every deploy), so they are revalidated like the pages.
+BUILD_MANIFEST_PATH_PREFIX = f"{HASHED_ASSETS_PATH_PREFIX}builds/"
+#: How long browsers and proxies keep a hashed asset, in seconds: one year, the conventional
+#: maximum (RFC 9111 advises against more), i.e. for good given how often the site is deployed.
+HASHED_ASSET_MAX_AGE = 365 * 24 * 60 * 60
+#: Answers a hashed asset path may be cached with: an error page must never be kept for a year.
+_CACHEABLE_ASSET_STATUSES = frozenset(
+    {HTTPStatus.OK, HTTPStatus.PARTIAL_CONTENT, HTTPStatus.NOT_MODIFIED}
+)
 
 
 class AppView(FlaskView):
@@ -101,6 +114,33 @@ def handle_http_error(error: "HTTPException") -> "ResponseReturnValue":
     if code == HTTPStatus.NOT_FOUND:
         return render_template(NOT_FOUND_TEMPLATE), code
     return error
+
+
+def set_cache_headers(response: Response) -> Response:
+    """Sets the ``Cache-Control`` of every answer, decided by the request's path.
+
+    API answers are live game state, never stored. Hashed build assets are kept for good. Every
+    other file (pages, 404 answers, favicon, images, Nuxt's manifests) may change under the same
+    name on a deploy, so caches must revalidate it. Compression is left to the proxy in front.
+
+    Args:
+        response (Response): The answer about to be sent.
+
+    Returns:
+        Response: The same answer, its ``Cache-Control`` replaced.
+    """
+    path = request.path
+    if path.startswith(API_PATH_PREFIX):
+        response.headers["Cache-Control"] = "no-store"
+    elif (
+        path.startswith(HASHED_ASSETS_PATH_PREFIX)
+        and not path.startswith(BUILD_MANIFEST_PATH_PREFIX)
+        and response.status_code in _CACHEABLE_ASSET_STATUSES
+    ):
+        response.headers["Cache-Control"] = f"public, max-age={HASHED_ASSET_MAX_AGE}, immutable"
+    else:
+        response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 def _endpoint(method: "Callable[..., BaseModel]") -> "Callable[[AppView], Response]":
