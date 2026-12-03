@@ -25,8 +25,13 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install project (with dev tools)
-        run: pip install -e ".[dev]"
+      # In .venv because pyproject.toml points basedpyright there: without it, basedpyright
+      # stops on a config error (exit 3).
+      - name: Install project (with dev tools) in .venv
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -e ".[dev]"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Ruff lint
         run: ruff check .
@@ -40,8 +45,12 @@ jobs:
       - name: pylint
         run: pylint pyset tests gunicorn/*.py
 
+      # vulture can't see that TYPE_CHECKING imports are used in quoted annotations; ruff's F401
+      # (above) already catches genuinely unused imports.
       - name: vulture
-        run: vulture --min-confidence 80 --ignore-names cls pyset gunicorn
+        run: |
+          out=$(vulture --min-confidence 80 --ignore-names cls pyset gunicorn | grep -v "unused import" || true)
+          if [ -n "$out" ]; then echo "$out"; exit 1; fi
 
       - name: pytest
         run: pytest -v
