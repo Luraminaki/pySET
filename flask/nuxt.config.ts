@@ -47,7 +47,12 @@ export default defineNuxtConfig({
         style: 'overflow-y: auto; height: -webkit-fill-available;'
       },
       meta: [
-        { name: 'description', content: 'SET! game web app written in VUE 3 and Python 3.' }
+        { name: 'description', content: 'SET! game web app written in VUE 3 and Python 3.' },
+        { name: 'author', content: 'Luraminaki' },
+        // Read by link previews (Discord embeds and the like).
+        { property: 'og:title', content: 'pySET' },
+        { property: 'og:type', content: 'website' },
+        { property: 'og:description', content: 'SET! game web app written in VUE 3 and Python 3.' }
       ],
       link: [
         { rel: 'icon', type: 'image/x-icon', href: 'favicon.ico' }

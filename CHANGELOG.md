@@ -7,8 +7,12 @@ follows [Semantic Versioning](https://semver.org/); the project is still
 The current version lives in [pyproject.toml](pyproject.toml) and is read
 from package metadata at runtime.
 
-## Unreleased
+## 0.4.0-alpha
 
+- Link previews: the page also carries its author and Open Graph tags
+  (`og:title`, `og:type`, `og:description`) next to its description, so a
+  shared link shows a preview on Discord and the like, as goSwitch and
+  autoWordle do.
 - Game rules, enforced strictly by the server:
   - A set is exactly 3 distinct cards on the board (1 or 2 cards, 4-card
     groups and repeated cards no longer score), and can only be submitted
